@@ -4,6 +4,29 @@
 
 Di Agadev Music, buka **Settings** dan klik **Periksa update**. Repo privat memerlukan akun GitHub dengan akses baca yang sudah masuk melalui Git Credential Manager.
 
+## Screenshot Liquid Glass V2
+
+Pilih **Settings > Tampilan aplikasi > Liquid Glass V2** untuk memakai tema ini.
+
+**Now Playing** dengan sampul besar, panel lirik, dan kontrol pemutar.
+
+![Now Playing dalam tema Liquid Glass V2](docs/screenshots/liquid-glass-v2-now-playing.png)
+
+<details>
+<summary>Lihat Listening Statistics dan Playlist Folder</summary>
+
+**Listening Statistics** menampilkan waktu dengar, grafik harian, serta lagu dan artis teratas.
+
+![Listening Statistics dalam tema Liquid Glass V2](docs/screenshots/liquid-glass-v2-statistics.png)
+
+**Playlist Folder** mengelompokkan playlist lokal dan YouTube.
+
+![Playlist Folder dalam tema Liquid Glass V2](docs/screenshots/liquid-glass-v2-playlist-folders.png)
+
+</details>
+
+Gambar berasal dari pratinjau UI aplikasi. Nama lagu, sampul, lirik, playlist, dan angka statistik memakai data contoh.
+
 ## Tampilan aplikasi
 
 Di bagian atas **Settings**, pilih **Default** atau **Liquid Glass**. Pilihan langsung berlaku dan tersimpan di perangkat. Instalasi baru dan pengguna versi lama tetap memakai **Default** sampai mengubahnya sendiri.
