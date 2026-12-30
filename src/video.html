@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Agadev Music</title>
+<style>html,body,#player{width:100%;height:100%;margin:0;border:0;overflow:hidden;background:black}</style>
+<div id="player"></div>
+<script>
+"use strict";
+const id = "@VIDEO@";
+let player, serial = 0, started = false, stableAfter = 0;
+function send(event, fields = {}) {
+    window.ipc.postMessage(JSON.stringify({event, serial, ...fields}));
+}
+function fail() { send("error"); }
+let cinema = false;
+function cinemaMode(active) {
+    cinema = active;
+    if (!active && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+// Mirror the embedded player's own fullscreen button in the Windows host.
+document.addEventListener("fullscreenchange", () => {
+    send("cinema", {active: !!document.fullscreenElement});
+});
+function cinemaEvent(action) {
+    if (action === "cinema:toggle") send("togglecinema");
+    if (cinema && action === "cinema:exit") send("cinema", {active:false});
+    if (cinema && action === "cinema:motion") send("motion");
+}
+window.addEventListener("message", e => {
+    if (e.origin === "https://www.youtube.com" &&
+        e.source === document.getElementById("player")?.contentWindow) cinemaEvent(e.data);
+});
+function report() {
+    if (!started || performance.now() < stableAfter) return;
+    const state = player.getPlayerState();
+    if (state === 0) { send("ended"); return; }
+    if (state !== 1 && state !== 2) return;
+    const current = player.getVideoData().video_id;
+    if (current && current !== id) { fail(); return; }
+    send("progress", {
+        at: player.getCurrentTime(), playing: state === 1,
+        volume: Math.round(player.getVolume()), muted: player.isMuted()
+    });
+}
+function control(revision, op) {
+    serial = revision;
+    stableAfter = performance.now() + 250;
+    if ("volume" in op) {
+        player.setVolume(op.volume);
+        if (op.muted) player.mute(); else player.unMute();
+    }
+    if ("start" in op) {
+        player.loadVideoById({videoId:id, startSeconds:op.start});
+        return;
+    }
+    if ("seek" in op) player.seekTo(op.seek, true);
+    if ("play" in op) {
+        if (op.play) player.playVideo(); else player.pauseVideo();
+    }
+}
+function onYouTubeIframeAPIReady() {
+    player = new YT.Player("player", {
+        width:"100%", height:"100%", videoId:id,
+        playerVars:{origin:location.origin, autoplay:0, playsinline:1, rel:0},
+        events:{
+            onReady:() => send("ready"),
+            onStateChange:e => {
+                if (e.data === 1) started = true;
+                report();
+            },
+            onError:fail,
+            onAutoplayBlocked:fail
+        }
+    });
+    setInterval(report, 200);
+}
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="fail()"></script>
+</html>

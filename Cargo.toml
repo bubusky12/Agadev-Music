@@ -1,0 +1,47 @@
+[package]
+name = "agadev-music"
+version = "0.27.0"
+edition = "2021"
+description = "Independent native Rust desktop music library and catalog"
+license = "MIT"
+publish = false
+
+[dependencies]
+image = { version = "=0.25.10", default-features = false, features = ["jpeg","png","webp"] }
+png = "=0.18.1"
+bytemuck = { version = "=1.25.2", features = ["extern_crate_alloc"] }
+url = "=2.5.9"
+sha2 = "0.10"
+sha1 = "0.10"
+eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+ttf-parser = "=0.25.1"
+rodio = { version = "=0.20.1", default-features = false, features = ["symphonia-all"] }
+crossbeam-channel = "=0.5.17"
+# Enable the Ogg container in the same Symphonia instance used by rodio.
+symphonia = { version = "=0.5.5", default-features = false, features = ["ogg", "aiff", "alac"] }
+rfd = { version = "=0.15.3", default-features = false, features = ["xdg-portal", "tokio"] }
+reqwest = { version = "=0.12.15", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"] }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+directories = "=6.0.0"
+rand = "0.9.3"
+lofty = "=0.22.3"
+time = { version = "=0.3.55", features = ["local-offset"] }
+mecab_rs = { version = "=0.1.4", features = ["ipadic"] }
+yomikata-core = "=0.2.2"
+pinyin = { version = "=0.11.0", default-features = false, features = ["plain"] }
+stdkit-hangul = "=0.1.6"
+jpeg-decoder = { version = "=0.3.2", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+agadev-metrics = { path = "src/win_metrics" }
+audio_thread_priority = { version = "=0.38.0", default-features = false }
+wry = "0.53"
+tao = "0.34"
+souvlaki = "0.8"
+raw-window-handle = "0.6"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 4
