@@ -278,16 +278,13 @@ pub(super) fn reopen(
 }
 
 fn direct_stream(id: &str) -> Result<Ready, OpenError> {
-    let found = music::audio_url(id)?;
-    let video = id.to_owned();
+    let (found, refresh) = music::audio_url(id)?;
     stream_from(
         &found.url,
         found.agent,
         found.seconds,
         "langsung dari YouTube",
-        Some(Arc::new(move || {
-            music::audio_url(&video).ok().map(|a| a.url)
-        })),
+        Some(Arc::new(refresh)),
     )
 }
 

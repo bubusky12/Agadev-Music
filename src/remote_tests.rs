@@ -126,6 +126,48 @@ fn wait_for_refill(shared: &Shared) {
 }
 
 #[test]
+fn session_refresh_recovers_an_initial_denial_without_losing_bytes() {
+    let original = Server::until(data(), 0);
+    let next = Server::new(data());
+    let shared = original.with_renewal(240., next.url());
+    check_bytes(&mut reader(&shared), &next.body);
+    assert_eq!(original.denied.load(Ordering::Relaxed), 1);
+    assert_eq!(next.bytes(), next.body.len());
+    let state = shared.state.lock().unwrap();
+    assert_eq!(state.stats.refresh, SessionRefresh::Resumed);
+    assert_eq!(state.stats.failed_requests, 1);
+}
+
+#[test]
+fn initial_and_refill_denials_share_one_refresh_budget() {
+    let original = Server::until(data(), 0);
+    let next = Server::until(data(), FIRST as usize);
+    let url = next.url();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let shared = start_stream(
+        &original.url(),
+        "test",
+        240.,
+        Some(Arc::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Some(url.clone())
+        })),
+    )
+    .unwrap();
+    let mut input = reader(&shared);
+    check_bytes(&mut input, &next.body[..FIRST as usize]);
+    assert!(input.read(&mut [0]).is_err());
+    assert!(shared.denied());
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        shared.state.lock().unwrap().stats.refresh,
+        SessionRefresh::Failed
+    );
+    assert_eq!(next.denied.load(Ordering::Relaxed), 1);
+}
+
+#[test]
 fn forbidden_during_refill_renews_before_reserve_runs_out() {
     let boundary = 65 * 16_000;
     let original = Server::until(data(), boundary);
@@ -154,6 +196,7 @@ fn forbidden_during_refill_renews_before_reserve_runs_out() {
     assert_eq!(shared.endpoint.as_ref().unwrap().address(), next.url());
     let state = shared.state.lock().unwrap();
     assert_eq!(state.stats.failed_requests, 1);
+    assert_eq!(state.stats.refresh, SessionRefresh::Resumed);
     assert!(!state.stats.retrying);
 }
 
@@ -191,6 +234,10 @@ fn repeated_forbidden_drains_without_retrying_rejected_addresses() {
     assert_eq!(next.denied.load(Ordering::Relaxed), 1);
     assert_eq!(next.bytes(), FIRST as usize);
     assert_eq!(shared.state.lock().unwrap().stats.failed_requests, 2);
+    assert_eq!(
+        shared.state.lock().unwrap().stats.refresh,
+        SessionRefresh::Failed
+    );
 }
 
 #[test]

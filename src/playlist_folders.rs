@@ -215,7 +215,9 @@ impl App {
             );
         }
         let modal = modal.show(ctx, |ui| {
-            if self.liquid() {
+            if self.liquid_v2() {
+                interface::liquid_v2::style(ui, self.desktop_accent());
+            } else if self.liquid() {
                 interface::liquid::style(ui);
             }
             ui.set_width(340.);

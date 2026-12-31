@@ -481,7 +481,8 @@ impl App {
         let selected = self.page == p;
         if selected && self.liquid_v2() {
             let highlight = self.transitions.highlight(ui.ctx(), p, r);
-            ui.painter().add(liquid_v2::selected(highlight));
+            ui.painter()
+                .add(self.library.glass_theme.finish().selected(highlight));
         } else if selected && self.liquid() {
             ui.painter().add(liquid::control_surface(r, true));
         } else if selected || response.hovered() {
@@ -568,14 +569,12 @@ impl App {
             )
             .show(ctx, |ui| {
                 if v2 {
-                    liquid_v2::style(ui);
+                    liquid_v2::style(ui, self.desktop_accent());
                     let area = ui.max_rect().expand(12.);
-                    ui.painter().add(liquid_v2::surface(
+                    ui.painter().add(self.library.glass_theme.finish().panel(
                         area,
                         21,
-                        self.library
-                            .glass_theme
-                            .v2_panel(Color32::from_rgb(28, 39, 57)),
+                        Color32::from_rgb(28, 39, 57),
                     ));
                 } else if glass {
                     liquid::style(ui);
@@ -609,7 +608,7 @@ impl App {
                         if glass {
                             ui.label(RichText::new("Agadev Music").font(liquid::bold(16.)));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if tool(ui, "Menu", false, liquid::MINT) {
+                                if tool(ui, "Menu", false, self.desktop_accent()) {
                                     self.library.compact = true;
                                     self.save()
                                 }
@@ -753,7 +752,7 @@ impl App {
             )
             .show(ctx, |ui| {
                 if v2 {
-                    liquid_v2::style(ui);
+                    liquid_v2::style(ui, self.desktop_accent());
                 } else if glass {
                     liquid::style(ui);
                     liquid::daylight(ui, ui.max_rect().expand2(vec2(19., 11.)));
@@ -951,16 +950,14 @@ impl App {
             .frame(Frame::new().fill(home::panel(bg, immersive, home::PLAYER)))
             .show(ctx, |ui| {
                 if v2 {
-                    liquid_v2::style(ui);
+                    liquid_v2::style(ui, self.desktop_accent());
                     let area = ui.max_rect();
                     let surface =
                         Rect::from_min_max(area.min + vec2(9., 4.), area.max - vec2(9., 9.));
-                    ui.painter().add(liquid_v2::surface(
+                    ui.painter().add(self.library.glass_theme.finish().panel(
                         surface,
                         22,
-                        self.library
-                            .glass_theme
-                            .v2_panel(Color32::from_rgb(22, 30, 45)),
+                        Color32::from_rgb(22, 30, 45),
                     ));
                 } else if glass {
                     liquid::style(ui);
@@ -1957,12 +1954,10 @@ impl App {
             return;
         }
         if v2 {
-            ui.painter().add(liquid_v2::surface(
+            ui.painter().add(self.library.glass_theme.finish().panel(
                 area,
                 liquid_v2::RADIUS,
-                self.library
-                    .glass_theme
-                    .v2_panel(Color32::from_rgb(26, 32, 42)),
+                Color32::from_rgb(26, 32, 42),
             ));
         }
         let mut rows = ui.new_child(egui::UiBuilder::new().id_salt(list).max_rect(area));
@@ -2577,13 +2572,14 @@ impl App {
                 let r = ui.max_rect().expand2(vec2(24., 12.));
                 self.size_background(ctx, r.size());
                 if self.liquid_v2() {
-                    liquid_v2::style(ui);
+                    liquid_v2::style(ui, self.desktop_accent());
                     if matches!(self.page, Page::Settings | Page::Sound) {
-                        ui.painter().add(liquid_v2::surface(
-                            ui.max_rect().expand(10.),
-                            17,
-                            self.library.glass_theme.panel(liquid::BASE),
-                        ));
+                        ui.painter().add(
+                            self.library
+                                .glass_theme
+                                .finish()
+                                .settings_panel(ui.max_rect().expand(10.)),
+                        );
                     }
                 } else if self.liquid() {
                     liquid::style(ui);
@@ -2615,7 +2611,7 @@ impl App {
                 if self.page == Page::NowPlaying {
                     ui.horizontal(|ui| {
                         let close = if self.liquid_v2() {
-                            now_playing_v2::back_button(ui)
+                            now_playing_v2::back_button(ui, self.library.glass_theme.finish())
                         } else {
                             ui.button("Close").clicked()
                         };

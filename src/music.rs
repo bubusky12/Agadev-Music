@@ -1,8 +1,8 @@
 use crate::model;
-// Public catalog metadata only. No playback endpoint, login cookies or audio URLs.
+// Catalog and direct audio metadata. The audio visitor is separate from Google login.
 use reqwest::blocking::{Client, RequestBuilder};
 use serde_json::{json, Value as V};
-use std::{io::Read, time::Duration};
+use std::{io::Read, sync::Mutex, time::Duration};
 use url::Url;
 #[path = "radio.rs"]
 pub(super) mod radio;
@@ -253,16 +253,28 @@ pub struct AudioUrl {
 const PLAYER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 const PLAYER_VERSION: &str = "1.02";
 
-fn visitor() -> Option<String> {
-    static ID: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-    let mut id = ID.lock().ok()?;
-    if id.is_none() {
-        let v = web_remix("visitor_id", json!({}), "US").ok()?;
-        *id = v["responseContext"]["visitorData"]
-            .as_str()
-            .map(str::to_owned);
+// Only called from streaming workers. Serialize visitor requests so a late
+// denial from prefetch cannot discard a session already refreshed by playback.
+fn cached_visitor(
+    cache: &Mutex<Option<String>>,
+    rejected: Option<&str>,
+    fetch: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let mut id = cache.lock().ok()?;
+    if id.is_none() || id.as_deref() == rejected {
+        *id = fetch().filter(|value| !value.trim().is_empty());
     }
     id.clone()
+}
+
+fn visitor(rejected: Option<&str>) -> Option<String> {
+    static ID: Mutex<Option<String>> = Mutex::new(None);
+    cached_visitor(&ID, rejected, || {
+        let v = web_remix("visitor_id", json!({}), "US").ok()?;
+        v["responseContext"]["visitorData"]
+            .as_str()
+            .map(str::to_owned)
+    })
 }
 fn parse_player(v: &V, video: &str) -> Result<AudioUrl, String> {
     let status = &v["playabilityStatus"];
@@ -287,8 +299,18 @@ fn parse_player(v: &V, video: &str) -> Result<AudioUrl, String> {
             .unwrap_or(0.0),
     })
 }
-pub fn audio_url(video: &str) -> Result<AudioUrl, String> {
-    let visitor = visitor();
+pub(super) fn audio_url(video: &str) -> Result<(AudioUrl, impl Fn() -> Option<String>), String> {
+    let original = visitor(None);
+    let found = player_url(video, original.as_deref())?;
+    let video = video.to_owned();
+    let refresh = move || {
+        let fresh = visitor(original.as_deref())?;
+        player_url(&video, Some(&fresh)).ok().map(|a| a.url)
+    };
+    Ok((found, refresh))
+}
+
+fn player_url(video: &str, visitor: Option<&str>) -> Result<AudioUrl, String> {
     let mut body = json!({
         "videoId": video, "contentCheckOk": true, "racyCheckOk": true,
         "context": {"client": {
@@ -298,7 +320,7 @@ pub fn audio_url(video: &str) -> Result<AudioUrl, String> {
             "userAgent": PLAYER_AGENT, "hl": "en",
         }},
     });
-    if let Some(id) = &visitor {
+    if let Some(id) = visitor {
         body["context"]["client"]["visitorData"] = json!(id);
     }
     let mut request = client()?
@@ -307,7 +329,7 @@ pub fn audio_url(video: &str) -> Result<AudioUrl, String> {
         .header("X-YouTube-Client-Name", "101")
         .header("X-YouTube-Client-Version", PLAYER_VERSION)
         .json(&body);
-    if let Some(id) = &visitor {
+    if let Some(id) = visitor {
         request = request.header("X-Goog-Visitor-Id", id);
     }
     parse_player(&json_response(request)?, video)
@@ -559,6 +581,28 @@ pub fn parse(v: &V) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn session_refresh_reuses_a_newer_visitor_for_late_denials() {
+        let cache = Mutex::new(Some("old".to_string()));
+        let current = cached_visitor(&cache, None, || panic!("unexpected request"));
+        assert_eq!(current.as_deref(), Some("old"));
+        let refreshed = cached_visitor(&cache, Some("old"), || Some("new".into()));
+        assert_eq!(refreshed.as_deref(), Some("new"));
+        for rejected in [Some("old"), None] {
+            let next = cached_visitor(&cache, rejected, || panic!("duplicate refresh"));
+            assert_eq!(next, refreshed);
+        }
+    }
+
+    #[test]
+    fn failed_session_refresh_drops_stale_visitor_for_manual_play() {
+        let cache = Mutex::new(Some("old".to_string()));
+        assert!(cached_visitor(&cache, Some("old"), || None).is_none());
+        assert!(cached_visitor(&cache, None, || Some(" ".into())).is_none());
+        let retried = cached_visitor(&cache, None, || Some("valid".into()));
+        assert_eq!(retried.as_deref(), Some("valid"));
+    }
+
     #[test]
     fn links_are_scoped() {
         assert!(parse_link("https://music.youtube.com/playlist?list=PL123").is_some());

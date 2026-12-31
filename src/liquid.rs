@@ -187,7 +187,7 @@ fn caption(ui: &Ui, area: Rect, title: &str, artist: &str) {
     line(ui, r.translate(vec2(0., 22.)), artist, 13.5, MUTED);
 }
 
-fn playback_indicator(ui: &Ui, center: egui::Pos2, interval: Option<Duration>) {
+fn playback_indicator(ui: &Ui, center: egui::Pos2, interval: Option<Duration>, accent: Color32) {
     let bounds = Rect::from_center_size(center, vec2(17., 20.));
     if !ui.is_rect_visible(bounds) {
         return;
@@ -204,7 +204,7 @@ fn playback_indicator(ui: &Ui, center: egui::Pos2, interval: Option<Duration>) {
             4. + 13. * (t * (5. + phase * 1.7) + phase).sin().abs()
         });
         let bar = Rect::from_center_size(center + vec2((phase - 1.5) * 4.5, 0.), vec2(2.6, height));
-        ui.painter().rect_filled(bar, 1., MINT);
+        ui.painter().rect_filled(bar, 1., accent);
     }
 }
 
@@ -242,7 +242,12 @@ pub(super) fn like(app: &mut App, ui: &Ui, at: egui::Pos2, id: usize) {
     if resp.hovered() {
         ui.painter().circle_filled(at, 16., HOVER);
     }
-    icon(ui, r, "Favorites", if active { MINT } else { INK });
+    icon(
+        ui,
+        r,
+        "Favorites",
+        if active { app.desktop_accent() } else { INK },
+    );
     if resp
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if active {
@@ -267,7 +272,9 @@ impl App {
     }
 
     pub(crate) fn desktop_accent(&self) -> Color32 {
-        if self.liquid() {
+        if self.liquid_v2() {
+            self.library.glass_theme.finish().accent()
+        } else if self.liquid() {
             MINT
         } else {
             self.accent()
@@ -351,6 +358,7 @@ impl App {
                 pos2(duration.left() - 17., center),
                 (self.playing() && !self.reconnecting())
                     .then(|| self.performance.desktop_interval(rendering::MOTION)),
+                self.desktop_accent(),
             );
         }
         caption(

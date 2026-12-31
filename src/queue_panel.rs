@@ -94,11 +94,11 @@ impl App {
             .width_range(225.0..=360.0)
             .show(ctx, |ui| {
                 if self.liquid_v2() {
-                    interface::liquid_v2::style(ui);
-                    ui.painter().add(interface::liquid_v2::surface(
+                    interface::liquid_v2::style(ui, self.desktop_accent());
+                    ui.painter().add(self.library.glass_theme.finish().panel(
                         ui.max_rect().expand(11.),
                         17,
-                        self.library.glass_theme.v2_panel(interface::liquid::SIDE),
+                        interface::liquid::SIDE,
                     ));
                 } else if self.liquid() {
                     interface::liquid::style(ui);

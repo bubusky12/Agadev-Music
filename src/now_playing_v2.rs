@@ -6,11 +6,11 @@ const INK: Color32 = Color32::from_rgb(249, 251, 255);
 const SECONDARY: Color32 = Color32::from_rgb(210, 217, 230);
 const GLASS: Color32 = Color32::from_rgb(21, 27, 43);
 
-pub(super) fn back_button(ui: &mut Ui) -> bool {
+pub(super) fn back_button(ui: &mut Ui, finish: liquid_v2::Finish) -> bool {
     let (rect, button) = ui.allocate_exact_size(Vec2::splat(34.), Sense::click());
     let fill = if button.hovered() { 96 } else { 38 };
     let p = ui.painter();
-    p.add(liquid_v2::surface(rect, 17, INK.gamma_multiply_u8(fill)));
+    p.add(finish.surface(rect, 17, INK.gamma_multiply_u8(fill)));
     let c = rect.center();
     p.add(egui::Shape::line(
         vec![c + vec2(-6., -2.), c + vec2(0., 4.), c + vec2(6., -2.)],
@@ -98,11 +98,7 @@ impl App {
 
         let p = ui.painter();
         p.rect_filled(lyrics, 22., Color32::from_black_alpha(70));
-        p.add(liquid_v2::surface(
-            lyrics,
-            22,
-            self.library.glass_theme.v2_panel(GLASS),
-        ));
+        p.add(self.library.glass_theme.finish().panel(lyrics, 22, GLASS));
         let pad = (lyrics.width() * 0.055).clamp(14., 40.);
         let inner = lyrics.shrink2(vec2(pad, (pad * 0.78).min(26.)));
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
@@ -124,7 +120,12 @@ impl App {
         // WebView2 paints square corners, unlike a rounded album texture.
         let radius = if is_video { 9 } else { 21 };
         p.add(shadow.as_shape(frame, radius));
-        p.add(liquid_v2::surface(frame, radius, INK.gamma_multiply_u8(25)));
+        p.add(
+            self.library
+                .glass_theme
+                .finish()
+                .surface(frame, radius, INK.gamma_multiply_u8(25)),
+        );
         if let Some(video) = video {
             self.video.reserve(id, video, rect, ui.clip_rect());
             p.rect_filled(rect, 0., Color32::BLACK);
@@ -195,14 +196,14 @@ impl App {
         let empty = self.lyrics.is_empty();
         ui.horizontal(|ui| {
             let (symbol, _) = ui.allocate_exact_size(vec2(20., 32.), Sense::hover());
-            icon(ui, symbol, "Lyrics", liquid::MINT);
+            icon(ui, symbol, "Lyrics", self.desktop_accent());
             ui.label(RichText::new("Lyrics").font(liquid::bold(21.)).color(INK));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if empty {
                     if !self.library.offline && ui.button("Cari ulang").clicked() {
                         self.reload_lyrics();
                     }
-                } else if lyric_toggle(ui, expanded) {
+                } else if lyric_toggle(ui, expanded, self.library.glass_theme.finish()) {
                     expanded = !expanded;
                     ui.data_mut(|m| m.insert_temp(key, expanded));
                 }
@@ -299,7 +300,7 @@ impl App {
                             Vec2::splat(22.),
                         ),
                         "Play",
-                        liquid::MINT,
+                        self.desktop_accent(),
                     );
                     let name = name.to_owned();
                     self.rounded_art(ui, art, self.library.queue_cover(id), &name, 7);
@@ -316,13 +317,13 @@ impl App {
     }
 }
 
-fn lyric_toggle(ui: &mut Ui, open: bool) -> bool {
+fn lyric_toggle(ui: &mut Ui, open: bool, finish: liquid_v2::Finish) -> bool {
     let compact = ui.available_width() < 134.;
     let (rect, button) =
         ui.allocate_exact_size(vec2(if compact { 32. } else { 112. }, 32.), Sense::click());
     let p = ui.painter();
-    let tint = if open { liquid::MINT } else { INK };
-    p.add(liquid_v2::surface(
+    let tint = if open { finish.accent() } else { INK };
+    p.add(finish.surface(
         rect,
         16,
         tint.gamma_multiply_u8(if open || button.hovered() { 46 } else { 19 }),

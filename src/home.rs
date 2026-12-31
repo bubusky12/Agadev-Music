@@ -75,6 +75,8 @@ pub struct GlassTheme {
     dynamic_album: bool,
     backdrop: Theme,
     transparency: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    v2: Option<interface::liquid_v2::Finish>,
 }
 
 impl Default for GlassTheme {
@@ -83,6 +85,7 @@ impl Default for GlassTheme {
             dynamic_album: false,
             backdrop: Theme::default(),
             transparency: 32,
+            v2: None,
         }
     }
 }
@@ -96,11 +99,11 @@ impl GlassTheme {
         interface::liquid::BASE.gamma_multiply(1. - f32::from(self.transparency.min(48)) / 100.)
     }
 
-    // V2 uses lighter panes with their own highlights. Preserve the same
-    // slider and allow a fully opaque surface at zero transparency.
-    pub(super) fn v2_panel(&self, fill: Color32) -> Color32 {
-        let t = f32::from(self.transparency.min(90)) / 100.;
-        fill.gamma_multiply((1. - t) * (1. - 0.8 * t))
+    // Old profiles have a single slider. Keep its value until either
+    // version is edited, then persist their settings independently.
+    pub(crate) fn finish(&self) -> interface::liquid_v2::Finish {
+        self.v2
+            .unwrap_or_else(|| interface::liquid_v2::Finish::legacy(self.transparency))
     }
 
     pub(super) fn panel(&self, fill: Color32) -> Color32 {
@@ -860,6 +863,16 @@ impl App {
 
     pub(super) fn glass_settings(&mut self, ui: &mut Ui) {
         ui.push_id("liquid-background-settings", |ui| {
+            if self.liquid_v2() {
+                let mut finish = self.library.glass_theme.finish();
+                if finish.editor(ui) {
+                    self.library.glass_theme.v2 = Some(finish);
+                    self.glass_background.dirty = true;
+                    ui.ctx().request_repaint();
+                }
+                ui.separator();
+                ui.spacing_mut().item_spacing.y = 5.;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Tema & latar Liquid Glass").strong().size(18.));
                 ui.add_space(8.);
@@ -878,12 +891,14 @@ impl App {
 
     fn home_controls(&mut self, ui: &mut Ui) {
         let glass = self.liquid();
+        let v2 = self.liquid_v2();
+        let previous_finish = self.library.glass_theme.finish();
         let (theme, bg, transparency) = if glass {
             let settings = &mut self.library.glass_theme;
             (
                 &mut settings.backdrop,
                 &mut self.glass_background,
-                Some(&mut settings.transparency),
+                (!v2).then_some(&mut settings.transparency),
             )
         } else {
             (&mut self.library.home, &mut self.background, None)
@@ -897,6 +912,16 @@ impl App {
         }
         let previous = theme.clone();
         let mut pick = false;
+        let shade = |ui: &mut Ui, value: &mut u8| {
+            ui.add(
+                egui::Slider::new(value, 0..=90)
+                    .suffix("%")
+                    .text("Kegelapan latar"),
+            );
+        };
+        if v2 {
+            shade(ui, &mut theme.shade);
+        }
         if !glass {
             ui.horizontal_wrapped(|ui| {
                 for (scope, label, hint) in [
@@ -1009,6 +1034,7 @@ impl App {
                 }
             }
         }
+        let mut changed_v1 = false;
         if let Some(value) = transparency {
             if ui
                 .add(
@@ -1019,14 +1045,11 @@ impl App {
                 .on_hover_text("Sidebar, bilah pencarian, antrean, dan pemutar")
                 .changed()
             {
+                changed_v1 = true;
                 bg.dirty = true;
                 ui.ctx().request_repaint();
             }
-            ui.add(
-                egui::Slider::new(&mut theme.shade, 0..=90)
-                    .suffix("%")
-                    .text("Kegelapan latar"),
-            );
+            shade(ui, &mut theme.shade);
         }
         ui.checkbox(&mut theme.animated, "Animated Background")
             .on_hover_text("Gradasi bergerak mengikuti warna aksen dan cakupan tema.");
@@ -1051,6 +1074,9 @@ impl App {
             bg.dirty = true;
             bg.error = None;
             ui.ctx().request_repaint();
+        }
+        if changed_v1 {
+            self.library.glass_theme.v2.get_or_insert(previous_finish);
         }
         if pick {
             if let Some(path) = rfd::FileDialog::new()
@@ -1098,6 +1124,7 @@ mod tests {
         let island = serde_json::to_value(&lib.island_theme).unwrap();
         lib.glass_theme = GlassTheme {
             dynamic_album: true,
+            v2: None,
             transparency: 74,
             backdrop: Theme {
                 mode: Mode::Image,

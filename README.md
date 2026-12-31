@@ -1,8 +1,16 @@
-# Agadev Music v0.29.0
+# Agadev Music v0.31.0
 
 [Paket portabel Windows x64](https://github.com/bubusky12/Agadev-Music/releases) tersedia di GitHub Releases.
 
 Di Agadev Music, buka **Settings** dan klik **Periksa update**. Repo privat memerlukan akun GitHub dengan akses baca yang sudah masuk melalui Git Credential Manager.
+
+## Accent Editor di Liquid Glass V2
+
+Pilih **Settings → Tampilan aplikasi → Liquid Glass V2**. **Accent Editor** muncul di bawah **Animated Transitions**. Pilih salah satu dari enam warna atau klik kotak warna di sampingnya untuk membuat aksen kustom. Kode warna tampil di sebelah pemilih warna.
+
+Atur **Transparansi kaca** dari 0 hingga 90% dan **Ketebalan tepi** dari 0 hingga 3 pt. Lihat perubahan langsung pada sidebar, bilah pencarian, antrean, dan pemutar. **Reset aksen & kaca** mengembalikan aksen mint, transparansi 32%, dan tepi 1 pt tanpa mengganti gambar latar.
+
+Profil lama mempertahankan nilai transparansi sebelumnya. Perubahan transparansi V1 dan V2 tersimpan terpisah. Keduanya tetap berbagi latar Liquid Glass.
 
 ## Screenshot Liquid Glass V2
 
@@ -337,6 +345,14 @@ Buka **Settings → Periksa update**. Jika tersedia rilis Windows x64 yang lebih
 
 Repo privat memerlukan akun dengan akses baca yang sudah masuk melalui Git Credential Manager. Pemeriksaan mengambil rilis stabil terbaru dari [GitHub Releases](https://github.com/bubusky12/Agadev-Music/releases). Rilis menggunakan tag seperti `v0.16.0` dengan aset `agadev-music-windows-x64.exe`. Aset EXE digunakan untuk pembaruan. Paket ZIP digunakan untuk pemasangan portabel baru.
 
+## Smart Session Refresh (0.30.0)
+
+Saat server audio mengembalikan HTTP 403, Agadev otomatis meminta sesi streaming dan alamat audio baru untuk lagu yang sama. Fitur ini aktif pada jalur streaming langsung YouTube, termasuk saat membuka lagu dan melanjutkan dari posisi terakhir. Sesi login Google dan playlist tidak berubah.
+
+Jika lagu sedang diputar, audio yang tersisa di buffer tetap berjalan. Sebelum melanjutkan dari bagian yang terputus, aplikasi mencocokkan ukuran dan bagian awal file audio. **Settings → Streaming Diagnostics** mencatat apakah data audio kembali masuk setelah sesi diperbarui.
+
+Setiap pembukaan stream mendapat satu kesempatan memperbarui sesi. Jika akses tetap ditolak, pemutar berhenti mencoba otomatis dan mempertahankan posisi lagu. Tekan **Play** untuk mencoba lagi. Pembaruan sesi tidak menjamin semua lagu bisa diakses.
+
 ## Streaming Diagnostics (0.17.0)
 
 Buka **Settings → Streaming Diagnostics** di bawah **Output audio**. Saat streaming langsung, panel menampilkan perkiraan cadangan audio, target buffer, durasi permintaan data terakhir, dan jumlah permintaan yang gagal pada buffer aktif. Cadangan dihitung dari data yang belum dibaca dan laju bit rata-rata. Durasi permintaan mencakup transfer data.
@@ -363,7 +379,7 @@ Untuk melewati waktu tunggu, klik **Coba lagi** di pemutar atau ikon panah melin
 
 **Dismiss** menyembunyikan pemberitahuan selama proses pemulihan itu tanpa menghentikan percobaan. Jika koneksi tetap gagal, tekan **Lanjutkan**, **Play** di pemutar, atau **Play** pada lagu yang sama di Home atau pencarian untuk melanjutkan dari posisi terakhir. Jika mode offline aktif, nonaktifkan dulu sebelum melanjutkan streaming.
 
-**Streaming langsung** aktif secara bawaan untuk instalasi baru dan profil yang belum menyimpan pilihan. Pengaturan yang sudah tersimpan tetap berlaku. Matikan opsi ini di **Settings > Pemutaran lagu online** untuk mengunduh audio ke cache sebelum memutarnya. Jika server menolak streaming, aplikasi otomatis mengunduh lagu itu ke cache. **Ganti folder** memindahkan cache (ke subfolder agadev-cache); file lirik ikut dipindah, audio lama tetap di folder lama. File lirik kecil tetap disimpan meski mode streaming aktif.
+**Streaming langsung** aktif secara bawaan untuk instalasi baru dan profil yang belum menyimpan pilihan. Pengaturan yang sudah tersimpan tetap berlaku. Matikan opsi ini di **Settings > Pemutaran lagu online** untuk mengunduh audio ke cache sebelum memutarnya. Beberapa kegagalan saat membuka stream dapat memicu unduhan ke cache. Penolakan HTTP 403 pada permintaan audio tidak memicu unduhan otomatis. **Ganti folder** memindahkan cache ke subfolder agadev-cache. File lirik ikut dipindah, audio lama tetap di folder lama. File lirik kecil tetap disimpan meski mode streaming aktif.
 
 ## Lirik disinkronkan ke audio (0.9.0)
 

@@ -47,6 +47,15 @@ impl std::fmt::Display for RangeError {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum SessionRefresh {
+    #[default]
+    Idle,
+    Pending,
+    Resumed,
+    Failed,
+}
+
 #[derive(Clone, Copy, Default)]
 struct TransferStats {
     elapsed: Option<Duration>,
@@ -54,6 +63,7 @@ struct TransferStats {
     last_failure: Option<RangeError>,
     retrying: bool,
     read_timeout: bool,
+    refresh: SessionRefresh,
 }
 
 #[derive(Clone, Copy)]
@@ -66,7 +76,7 @@ pub(super) struct Snapshot {
     pub retrying: bool,
     pub read_timeout: bool,
     pub failed: bool,
-    pub renewed: bool,
+    pub refresh: SessionRefresh,
 }
 
 struct BufferTarget {
@@ -247,10 +257,7 @@ impl Shared {
             retrying: stats.retrying,
             read_timeout: stats.read_timeout,
             failed: s.failed,
-            renewed: self
-                .endpoint
-                .as_ref()
-                .is_some_and(|e| e.replacement.get().is_some()),
+            refresh: stats.refresh,
         })
     }
 
@@ -258,6 +265,15 @@ impl Shared {
         let mut state = State::default();
         state.append(first);
         state.header = state.len;
+        if endpoint.replacement.get().is_some() {
+            state.stats.refresh = if state.len as u64 == total {
+                SessionRefresh::Resumed
+            } else {
+                SessionRefresh::Pending
+            };
+            state.stats.failed_requests = 1;
+            state.stats.last_failure = Some(RangeError::Http(403));
+        }
         let shared = Arc::new(Self {
             state: Mutex::new(state),
             arrived: Condvar::new(),
@@ -711,16 +727,20 @@ fn append_range(
     Ok(())
 }
 
+fn refresh_url(current: &str, renew: Option<&Renewal>) -> Result<String, RangeError> {
+    let denied = RangeError::Http(403);
+    let url = renew.and_then(|resolve| resolve()).ok_or(denied)?;
+    if url == current || !reqwest::Url::parse(&url).is_ok_and(|u| allowed(&u)) {
+        return Err(denied);
+    }
+    Ok(url)
+}
+
 // Never mix two encodings in one decoder. Validate the refreshed address
 // with the same origin policy, exact length and retained MP4 prefix. Do all
 // network work outside the playback mutex while the current reserve drains.
 fn renewed_address(shared: &Arc<Shared>, endpoint: &Endpoint) -> Result<String, RangeError> {
-    let denied = RangeError::Http(403);
-    let resolve = endpoint.renew.as_ref().ok_or(denied)?;
-    let url = resolve().ok_or(denied)?;
-    if url == endpoint.address() || !reqwest::Url::parse(&url).is_ok_and(|u| allowed(&u)) {
-        return Err(denied);
-    }
+    let url = refresh_url(endpoint.address(), endpoint.renew.as_ref())?;
     if Arc::strong_count(shared) == 1 {
         return Err(RangeError::Buffer);
     }
@@ -800,6 +820,10 @@ fn fill_window(weak: Weak<Shared>) {
                 .refill(progress, endpoint.rate, elapsed, result.is_err());
         }
         if result.is_ok() {
+            if state.stats.refresh == SessionRefresh::Pending {
+                // A valid header alone doesn't prove that the missing range works.
+                state.stats.refresh = SessionRefresh::Resumed;
+            }
             errors = 0;
             size = CHUNK;
             // A lower target can make an observer's refill wait complete.
@@ -814,6 +838,7 @@ fn fill_window(weak: Weak<Shared>) {
                 && endpoint.renew.is_some()
                 && Arc::strong_count(&shared) > 1
             {
+                state.stats.refresh = SessionRefresh::Pending;
                 drop(state);
                 let renewed = renewed_address(&shared, endpoint);
                 let Ok(current) = shared.state.lock() else {
@@ -836,6 +861,9 @@ fn fill_window(weak: Weak<Shared>) {
             }
             // Buffered audio is still valid. Readers drain it before the
             // player pauses or reopens a changed representation separately.
+            if state.stats.refresh == SessionRefresh::Pending {
+                state.stats.refresh = SessionRefresh::Failed;
+            }
             state.stats.retrying = false;
             state.failed = true;
             shared.arrived.notify_all();
@@ -850,6 +878,9 @@ fn fill_window(weak: Weak<Shared>) {
         }
         errors += 1;
         if errors >= 4 {
+            if state.stats.refresh == SessionRefresh::Pending {
+                state.stats.refresh = SessionRefresh::Failed;
+            }
             state.failed = true;
             shared.arrived.notify_all();
             return;
@@ -926,11 +957,25 @@ pub(super) fn start_stream(
         }))
         .build()
         .map_err(|_| "Tidak bisa menyiapkan koneksi.")?;
-    let (mut response, len, total) =
-        range_with_timeout(&client, url, 0, FIRST - 1, 30).map_err(|error| match error {
-            RangeError::Http(403) => OpenError::Forbidden,
-            other => OpenError::Other(other.to_string()),
-        })?;
+    // A stale session can also reject byte zero when opening or resuming.
+    // Share the single refresh budget with fill_window, including on replay.
+    let mut replacement = None;
+    let (mut response, len, total) = match range_with_timeout(&client, url, 0, FIRST - 1, 30) {
+        Ok(header) => header,
+        Err(RangeError::Http(403)) => {
+            let fresh = refresh_url(url, renew.as_ref()).map_err(|_| OpenError::Forbidden)?;
+            let header =
+                range_with_timeout(&client, &fresh, 0, FIRST - 1, 8).map_err(
+                    |error| match error {
+                        RangeError::Http(403) => OpenError::Forbidden,
+                        other => OpenError::Other(other.to_string()),
+                    },
+                )?;
+            replacement = Some(fresh);
+            header
+        }
+        Err(other) => return Err(OpenError::Other(other.to_string())),
+    };
     if total == 0 || total > LIMIT {
         return Err("Ukuran audio tidak wajar.".into());
     }
@@ -938,11 +983,11 @@ pub(super) fn start_stream(
     response
         .read_exact(&mut first)
         .map_err(|_| "Potongan audio tidak lengkap.")?;
-    Ok(Shared::window(
-        first,
-        total,
-        Endpoint::new(client, url, total, seconds, renew),
-    ))
+    let endpoint = Endpoint::new(client, url, total, seconds, renew);
+    if let Some(fresh) = replacement {
+        let _ = endpoint.replacement.set(fresh);
+    }
+    Ok(Shared::window(first, total, endpoint))
 }
 
 #[cfg(test)]

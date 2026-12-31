@@ -120,6 +120,8 @@ fn v1_libraries_keep_their_style_until_v2_is_selected_and_saved() {
     app.mini = false;
     app.page = Page::Settings;
     let frame = draw(&mut app, &ctx, size, vec![]);
+    label(&frame, "Accent Editor");
+    label(&frame, "Ketebalan tepi");
     label(&frame, "Transparansi kaca");
     label(&frame, "Kegelapan latar");
     click(
@@ -133,6 +135,95 @@ fn v1_libraries_keep_their_style_until_v2_is_selected_and_saved() {
     let frame = draw(&mut app, &ctx, size, vec![]);
     click(&mut app, &ctx, size, label(&frame, "Default").center());
     assert!(!app.liquid() && !app.liquid_v2());
+}
+
+#[test]
+fn v2_accent_editor_updates_player_and_round_trips_without_leaking_to_v1() {
+    let (mut app, ctx) = now_fixture();
+    app.page = Page::Settings;
+    let size = vec2(1280., 800.);
+    let frame = draw(&mut app, &ctx, size, vec![]);
+    label(&frame, "Accent Editor");
+    label(&frame, "Ketebalan tepi");
+    label(&frame, "Transparansi kaca");
+    let blue = Color32::from_rgb(119, 188, 255);
+    let swatch = frame
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Circle(c) if c.fill == blue && c.radius == 9. => Some(c.center),
+            _ => None,
+        })
+        .expect("blue preset");
+    let original = app.library.glass_theme.panel(Color32::WHITE);
+    click(&mut app, &ctx, size, swatch);
+    assert_eq!(app.desktop_accent(), blue);
+    let frame = draw(&mut app, &ctx, size, vec![]);
+    label(&frame, "#77BCFF");
+    for name in ["Transparansi kaca", "Ketebalan tepi"] {
+        let y = label(&frame, name).center().y;
+        click(&mut app, &ctx, size, pos2(swatch.x + 33., y));
+    }
+    let glass = serde_json::to_value(&app.library.glass_theme).unwrap();
+    assert!(glass["v2"]["transparency"].as_u64().unwrap() > 50);
+    assert!(glass["v2"]["edge_quarters"].as_u64().unwrap() > 6);
+    assert_eq!(glass["transparency"], 32);
+    assert!(frame.shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Rect(r) if r.fill == blue && r.rect.top() >= size.y - 90. && r.rect.width() > 100.
+    )));
+    let saved = serde_json::to_vec(&app.library).unwrap();
+    let mut app = App::from_library(
+        serde_json::from_slice(&saved).unwrap(),
+        false,
+        String::new(),
+    );
+    assert_eq!(app.desktop_accent(), blue);
+    assert_eq!(
+        serde_json::to_value(&app.library.glass_theme).unwrap(),
+        glass
+    );
+    app.library.glass_version = GlassVersion::V1;
+    assert_eq!(app.desktop_accent(), MINT);
+    assert_eq!(app.library.glass_theme.panel(Color32::WHITE), original);
+    app.page = Page::Settings;
+    assert!(!has_text(
+        &draw(&mut app, &ctx, size, vec![]),
+        "Accent Editor"
+    ));
+    app.library.glass_version = GlassVersion::V2;
+    let frame = draw(&mut app, &ctx, size, vec![]);
+    click(
+        &mut app,
+        &ctx,
+        size,
+        label(&frame, "Reset aksen & kaca").center(),
+    );
+    assert_eq!(
+        app.library.glass_theme.finish(),
+        liquid_v2::Finish::default()
+    );
+}
+
+#[test]
+fn v2_custom_glass_preserves_legacy_transparency_and_bounds_the_border() {
+    let old: home::GlassTheme = serde_json::from_str(r#"{"transparency":67}"#).unwrap();
+    assert_eq!(old.finish(), liquid_v2::Finish::legacy(67));
+    let theme: home::GlassTheme = serde_json::from_str(
+        r#"{"transparency":67,"v2":{"accent":[55,160,230],"edge_quarters":255,"transparency":0}}"#,
+    )
+    .unwrap();
+    assert_eq!(theme.panel(Color32::WHITE), old.panel(Color32::WHITE));
+    let finish = theme.finish();
+    assert_eq!(finish.accent(), Color32::from_rgb(55, 160, 230));
+    let egui::Shape::Vec(parts) = finish.panel(
+        Rect::from_min_size(pos2(0., 0.), vec2(200., 100.)),
+        17,
+        Color32::WHITE,
+    ) else {
+        panic!()
+    };
+    assert!(matches!(&parts[1], egui::Shape::Rect(r) if r.fill == Color32::WHITE));
+    assert!(matches!(parts.last(), Some(egui::Shape::Rect(r)) if r.stroke.width == 3.));
 }
 
 #[test]
@@ -358,7 +449,7 @@ fn indicator_moves_only_while_playing_and_visible() {
         };
         ctx.run(input, |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                playback_indicator(ui, pos2(x, 40.), playing.then_some(rendering::MOTION));
+                playback_indicator(ui, pos2(x, 40.), playing.then_some(rendering::MOTION), MINT);
             });
         })
     };

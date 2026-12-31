@@ -394,12 +394,10 @@ impl App {
             });
         if let Some(index) = glass {
             let surface = if self.liquid_v2() {
-                liquid_v2::surface(
+                self.library.glass_theme.finish().panel(
                     bar.response.rect,
                     21,
-                    self.library
-                        .glass_theme
-                        .v2_panel(Color32::from_rgb(44, 52, 68)),
+                    Color32::from_rgb(44, 52, 68),
                 )
             } else {
                 liquid::control_surface(bar.response.rect, false)
@@ -495,7 +493,9 @@ impl App {
             .default_width(field_rect.width())
             .fade_in(false)
             .show(&ctx, |ui| {
-                if self.liquid() {
+                if self.liquid_v2() {
+                    liquid_v2::style(ui, self.desktop_accent());
+                } else if self.liquid() {
                     liquid::style(ui);
                 }
                 frame.show(ui, |ui| {

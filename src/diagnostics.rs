@@ -1,7 +1,7 @@
 //! Session-only diagnostics. Neither the event payloads nor the clipboard
 //! formatter accept arbitrary error text, file names, media URLs or headers.
 use super::*;
-use remote::{RangeError, Snapshot};
+use remote::{RangeError, SessionRefresh, Snapshot};
 use std::{
     collections::VecDeque,
     fmt::{self, Write},
@@ -14,6 +14,7 @@ pub(super) struct Monitor {
     checked: Option<Instant>,
     seen: u32,
     pending: bool,
+    refresh: SessionRefresh,
 }
 
 impl Monitor {
@@ -32,6 +33,10 @@ impl Monitor {
         let count = s.failed_requests.saturating_sub(self.seen);
         self.seen = s.failed_requests;
         let pending = std::mem::replace(&mut self.pending, s.retrying && !s.failed);
+        let previous = std::mem::replace(&mut self.refresh, s.refresh);
+        if previous != s.refresh && s.refresh != SessionRefresh::Idle {
+            return Some(Event::Refresh(s.refresh));
+        }
         if count > 0 {
             Some(Event::Transfer {
                 count,
@@ -60,6 +65,7 @@ pub(super) enum Failure {
 pub(super) enum Event {
     StartupFailed,
     Denied,
+    Refresh(SessionRefresh),
     CacheFallback,
     CacheReady,
     CacheFailed,
@@ -117,6 +123,7 @@ impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Denied => f.write_str("Akses audio ditolak (HTTP 403). Percobaan otomatis dihentikan. Tekan Play untuk mencoba lagi."),
+            Self::Refresh(state) => write!(f, "HTTP 403 · {}", refresh_label(*state)),
             Self::StartupFailed => f.write_str("Gagal memulai streaming"),
             Self::CacheFallback => f.write_str("Streaming gagal, mencoba unduh ke cache"),
             Self::CacheReady => f.write_str("Pemutaran dimulai dari cache"),
@@ -196,6 +203,15 @@ impl fmt::Display for Event {
     }
 }
 
+fn refresh_label(state: SessionRefresh) -> &'static str {
+    match state {
+        SessionRefresh::Idle => "",
+        SessionRefresh::Pending => "Memperbarui sesi streaming…",
+        SessionRefresh::Resumed => "Sesi diperbarui, data audio kembali masuk",
+        SessionRefresh::Failed => "Pembaruan sesi belum memulihkan audio",
+    }
+}
+
 struct Entry {
     id: usize,
     at: f32,
@@ -268,8 +284,8 @@ impl App {
             let _ = write!(text, "  ·  permintaan terakhir {} ms", d.as_millis());
         }
         let _ = write!(text, "  ·  {} gagal", s.failed_requests);
-        if s.renewed {
-            text.push_str("  ·  Alamat audio diperbarui");
+        if s.refresh != SessionRefresh::Idle {
+            let _ = write!(text, "  ·  {}", refresh_label(s.refresh));
         }
         Some(text)
     }
@@ -360,7 +376,7 @@ mod tests {
             retrying: true,
             read_timeout: false,
             failed: false,
-            renewed: false,
+            refresh: SessionRefresh::Idle,
         };
         assert!(monitor.due() && !monitor.due());
         let first = monitor.observe(s).unwrap().to_string();
@@ -382,6 +398,25 @@ mod tests {
         assert!(!Event::interruption(Some(s), true, false)
             .to_string()
             .contains("503"));
+
+        s.failed_requests += 1;
+        s.last_failure = Some(RangeError::Http(403));
+        s.retrying = true;
+        s.refresh = SessionRefresh::Pending;
+        assert!(monitor
+            .observe(s)
+            .unwrap()
+            .to_string()
+            .contains("Memperbarui sesi"));
+        assert!(monitor.observe(s).is_none());
+        s.retrying = false;
+        s.refresh = SessionRefresh::Resumed;
+        assert!(monitor
+            .observe(s)
+            .unwrap()
+            .to_string()
+            .contains("data audio kembali"));
+        assert!(monitor.observe(s).is_none());
     }
 
     #[test]
