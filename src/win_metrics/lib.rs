@@ -6,14 +6,43 @@ use windows_sys::Win32::{
     UI::{Shell::*, WindowsAndMessaging::*},
 };
 
-pub fn memory_bytes() -> Option<usize> {
-    let mut m = PROCESS_MEMORY_COUNTERS::default();
-    let size = std::mem::size_of_val(&m) as u32;
-    m.cb = size;
-    // SAFETY: the current-process pseudo handle is valid for the call. The
-    // output has the exact requested size and isn't retained by Windows.
-    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut m, size) };
-    (ok != 0).then_some(m.WorkingSetSize)
+/// Resident RAM for this process. Neither field represents committed memory.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Memory {
+    pub private_working_set: Option<usize>,
+    pub working_set: Option<usize>,
+}
+
+pub fn memory_bytes() -> Memory {
+    let mut extended = PROCESS_MEMORY_COUNTERS_EX2::default();
+    extended.cb = std::mem::size_of_val(&extended) as u32;
+    // SAFETY: EX2 begins with PROCESS_MEMORY_COUNTERS. Its cb and the byte
+    // length describe the full initialized EX2 allocation. Windows writes
+    // synchronously and retains no pointer or current-process pseudo handle.
+    let ok = unsafe {
+        GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            (&mut extended as *mut PROCESS_MEMORY_COUNTERS_EX2).cast(),
+            extended.cb,
+        )
+    };
+    if ok != 0 {
+        return Memory {
+            private_working_set: Some(extended.PrivateWorkingSetSize),
+            working_set: Some(extended.WorkingSetSize),
+        };
+    }
+    // Older Windows may not support EX2. Keep total RAM available in the
+    // tooltip, and show an unavailable private counter instead of commit.
+    let mut basic = PROCESS_MEMORY_COUNTERS::default();
+    basic.cb = std::mem::size_of_val(&basic) as u32;
+    // SAFETY: initialized correctly sized output and valid pseudo handle.
+    let size = basic.cb;
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut basic, size) };
+    Memory {
+        private_working_set: None,
+        working_set: (ok != 0).then_some(basic.WorkingSetSize),
+    }
 }
 
 /// Cumulative process and system kernel+user time, both in 100 ns units.

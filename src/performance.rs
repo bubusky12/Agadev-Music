@@ -59,6 +59,7 @@ struct Monitor {
     times: Option<(u64, u64)>,
     cpu: Option<f32>,
     memory: Option<usize>,
+    total_working_set: Option<usize>,
 }
 
 fn cpu_percent(previous: (u64, u64), current: (u64, u64)) -> Option<f32> {
@@ -81,17 +82,27 @@ impl Monitor {
             let times = agadev_metrics::cpu_times();
             self.cpu = self.times.zip(times).and_then(|(a, b)| cpu_percent(a, b));
             self.times = times;
-            self.memory = agadev_metrics::memory_bytes();
+            let memory = agadev_metrics::memory_bytes();
+            self.memory = memory.private_working_set;
+            self.total_working_set = memory.working_set;
         }
+    }
+
+    fn ram_detail(&self) -> String {
+        let total = self.total_working_set.map_or_else(
+            || "--".into(),
+            |bytes| format!("{:.1}", bytes as f64 / 1048576.),
+        );
+        format!("RAM utama: private working set proses ini, seperti kolom Memory Task Manager.\nTotal working set: {total} MB, termasuk memori bersama.\nPembaruan sekitar 1 detik. MB memakai 1.048.576 byte. Angka dapat sedikit berbeda karena waktu pengambilan sampel.")
     }
 
     fn line(&self) -> String {
         let cpu = self.cpu.map_or_else(|| "--".into(), |p| format!("{p:.1}%"));
         let ram = self
             .memory
-            .map_or_else(|| "--".into(), |n| format!("{:.0}", n as f64 / 1048576.));
+            .map_or_else(|| "--".into(), |n| format!("{:.1}", n as f64 / 1048576.));
         let fps = self.fps.map_or_else(|| "--".into(), |v| format!("{v:.0}"));
-        format!("CPU {cpu}  \u{b7}  {ram} MiB  \u{b7}  {fps} FPS")
+        format!("CPU {cpu}  \u{b7}  {ram} MB  \u{b7}  {fps} FPS")
     }
 }
 
@@ -261,6 +272,8 @@ impl App {
                 ui.visuals().text_color(),
             );
             response.on_hover_ui(|ui| {
+                ui.label(self.performance.monitor.ram_detail());
+                ui.separator();
                 ui.label(self.monitor_detail());
             });
         }
@@ -303,9 +316,10 @@ impl App {
             .checkbox(&mut opts.monitor, "Performance Monitor")
             .changed();
         if opts.monitor {
-            ui.label(self.performance.monitor.line());
+            ui.label(self.performance.monitor.line())
+                .on_hover_text(self.performance.monitor.ram_detail());
             ui.label(self.monitor_detail());
-            ui.weak("CPU dan RAM (working set) proses Agadev Music. FPS antarmuka bisa turun saat layar diam.");
+            ui.weak("RAM memakai private working set seperti Task Manager. Arahkan kursor ke angka untuk melihat total working set. FPS antarmuka bisa turun saat layar diam.");
         }
         if changed {
             self.request_library_save();
@@ -334,8 +348,24 @@ mod tests {
         #[cfg(windows)]
         {
             assert!(m.memory.unwrap() > 0);
+            assert!(m.total_working_set.unwrap() >= m.memory.unwrap());
             assert!(m.times.is_some());
         }
+    }
+
+    #[test]
+    fn monitor_uses_private_ram_and_keeps_total_in_tooltip() {
+        let m = Monitor {
+            memory: Some(48_549_888),
+            total_working_set: Some(113_246_208),
+            ..Default::default()
+        };
+        assert_eq!(m.line(), "CPU --  ·  46.3 MB  ·  -- FPS");
+        assert!(!m.line().contains("108.0"));
+        assert!(m.ram_detail().contains("Total working set: 108.0 MB"));
+        let missing = Monitor::default();
+        assert!(missing.line().contains("-- MB"));
+        assert!(missing.ram_detail().contains("Total working set: -- MB"));
     }
 
     #[test]

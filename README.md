@@ -1,4 +1,4 @@
-# Agadev Music v0.27.0
+# Agadev Music v0.27.1
 
 [Paket portabel Windows x64](https://github.com/bubusky12/Agadev-Music/releases) tersedia di GitHub Releases.
 
@@ -26,6 +26,12 @@ Pilih **Settings > Tampilan aplikasi > Liquid Glass V2** untuk memakai tema ini.
 </details>
 
 Gambar berasal dari pratinjau UI aplikasi. Nama lagu, sampul, lirik, playlist, dan angka statistik memakai data contoh.
+
+## Monitor RAM
+
+Sejak v0.27.1, angka RAM utama pada Performance Monitor memakai **private working set** proses Agadev Music, seperti kolom Memory di Task Manager. Nilai ditampilkan dengan satu angka desimal. Satuan MB mengikuti tampilan Windows dengan 1.048.576 byte per MB.
+
+Arahkan kursor ke monitor di header atau ke angka monitor di Settings untuk melihat **total working set**, termasuk memori bersama. Pengambilan sampel dilakukan sekitar sekali per detik, sehingga nilainya dapat sedikit berbeda dari Task Manager pada saat tertentu. Proses pendamping seperti WebView2 dihitung terpisah. Jika Windows belum mendukung penghitung private working set, angka RAM utama menampilkan tanda -- dan total working set tetap tersedia apabila dapat dibaca.
 
 ## Tampilan aplikasi
 
