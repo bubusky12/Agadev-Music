@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 mod align;
 mod art;
+mod artist_mix;
 mod audio;
 mod autoplay;
 mod brand;
@@ -189,6 +190,7 @@ struct App {
     library_index: library_index::Index,
     home_rows: Option<interface::HomeRows>,
     for_you: Option<for_you::Mix>,
+    discovery: interface::discovery::State,
     list_cache: interface::ListCache,
     pending: Option<mpsc::Receiver<metadata_cache::Reply>>,
 }
@@ -304,6 +306,7 @@ impl App {
             library_index: Default::default(),
             home_rows: None,
             for_you: None,
+            discovery: Default::default(),
             list_cache: Default::default(),
             pending: None,
         };
@@ -382,6 +385,7 @@ impl App {
         self.pending = None;
         self.results = Default::default();
         self.for_you = None;
+        self.discovery.leave();
     }
     fn open_page(&mut self, p: Page) {
         self.search.close();
@@ -714,9 +718,12 @@ impl App {
     fn go(&mut self, ctx: &egui::Context, req: Request) {
         let p = match req {
             Request::Home => Page::Home,
-            Request::Explore | Request::Releases | Request::Charts | Request::ForYou => {
-                Page::Explore
-            }
+            Request::Explore
+            | Request::Releases
+            | Request::Charts
+            | Request::ForYou
+            | Request::RecentlyDiscovered
+            | Request::ArtistMix => Page::Explore,
             _ => Page::Catalog,
         };
         self.open_page(p);
@@ -740,11 +747,18 @@ impl App {
         }
         self.clear_catalog();
         self.route = Some(req.clone());
-        if req == Request::ForYou {
+        if matches!(
+            req,
+            Request::ForYou | Request::RecentlyDiscovered | Request::ArtistMix
+        ) {
             if self.saving || self.status == OFFLINE_STATUS {
                 self.status.clear();
             }
-            self.request_for_you(ctx);
+            if req == Request::ForYou {
+                self.request_for_you(ctx);
+            } else if req == Request::ArtistMix {
+                self.discovery.reopen_mix(&self.library);
+            }
             return;
         }
         if self.library.offline {

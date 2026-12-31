@@ -4,6 +4,8 @@ use egui::{pos2, vec2, Button, Rect, ScrollArea, TextEdit, Ui};
 
 #[path = "daily_card.rs"]
 mod daily_card;
+#[path = "discovery.rs"]
+pub(super) mod discovery;
 #[path = "liquid.rs"]
 pub(super) mod liquid;
 #[path = "liquid_v2.rs"]
@@ -1608,6 +1610,8 @@ impl App {
                         Request::Releases,
                         Request::Charts,
                         Request::ForYou,
+                        Request::RecentlyDiscovered,
+                        Request::ArtistMix,
                     ] {
                         if ui
                             .selectable_label(route.as_ref() == Some(&req), req.name())
@@ -1618,12 +1622,12 @@ impl App {
                         }
                     }
                 });
-                if self.route == Some(Request::ForYou) {
-                    self.for_you_page(ui);
-                    return;
-                }
-                if self.route != route {
-                    return;
+                match self.route {
+                    Some(Request::ForYou) => return self.for_you_page(ui),
+                    Some(Request::RecentlyDiscovered) => return self.discoveries_page(ui),
+                    Some(Request::ArtistMix) => return self.artist_mix_page(ui),
+                    _ if self.route != route => return,
+                    _ => {}
                 }
             }
             _ => {

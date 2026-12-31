@@ -7,6 +7,9 @@ use std::{cmp::Reverse, collections::BTreeMap};
 
 #[path = "listening_statistics.rs"]
 mod listening_statistics;
+#[path = "recently_discovered.rs"]
+mod recently_discovered;
+pub(crate) use recently_discovered::recent_discoveries;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 struct Total {
@@ -342,6 +345,7 @@ impl App {
             self.wrapped.release_statistics();
             if play {
                 self.smart_lists.invalidate();
+                self.discovery.new_play();
             }
             // Reuse the session's periodic save instead of adding disk writes.
         }

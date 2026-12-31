@@ -1,4 +1,4 @@
-# Agadev Music v0.31.0
+# Agadev Music v0.32.0
 
 [Paket portabel Windows x64](https://github.com/bubusky12/Agadev-Music/releases) tersedia di GitHub Releases.
 
@@ -82,6 +82,20 @@ Ketiga optimasi ini bekerja otomatis.
 
 - Buka **Settings → Mini Player** untuk memilih ukuran Kecil, Standar, atau Lebar. Pratinjau mengikuti pilihan sampul, nama artis, volume, dan warna aksen. Centang **Selalu di atas** agar jendela mini tetap terlihat saat memakai aplikasi lain. Klik **Buka Mini Player** atau gunakan **Ctrl+M**. Tombol Restore mengembalikan jendela utama.
 - **Settings → Tema & latar → Animated Background** mati secara bawaan. Aktifkan untuk menambahkan gradasi bergerak di atas tema bawaan, warna, atau wallpaper. Sesuaikan kecepatan dan intensitas. Animasi mengikuti cakupan tema dan berhenti saat aplikasi kehilangan fokus, diminimalkan, atau memakai Mini Player maupun Dynamic Island.
+
+## Recently Discovered
+
+Buka **Explore → Recently Discovered** untuk menemukan kembali lagu yang pertama kali tercatat kamu dengar dalam 30 hari terakhir. Lagu dengan tanggal pertama dengar paling baru muncul di atas. Memutar ulang lagu lama tidak mengubah tanggalnya.
+
+Agadev memakai statistik mendengarkan di perangkat ini. Pemutaran dihitung setelah 30 detik, atau separuh durasi untuk lagu di bawah satu menit. Riwayat yang hanya memiliki jumlah putar tahunan tanpa tanggal tidak dianggap sebagai penemuan baru. Klik **Putar semua** untuk mulai mendengarkan atau **Simpan playlist** untuk menyimpan daftar sebelum lagu keluar dari rentang 30 hari.
+
+## Artist Mix
+
+Buka **Explore → Artist Mix**, cari dan pilih 1–5 artis dari koleksi, lalu klik **Buat mix**. Agadev menyusun hingga 30 lagu dari file lokal dan lagu YouTube yang sudah ada di Library. Nama kolaborasi muncul sebagai satu pilihan sesuai kredit artis. Lagu dipilih bergantian selama masing-masing artis masih punya lagu yang tersedia.
+
+Klik **Acak ulang** untuk mengganti urutan atau **Ubah artis** untuk mengedit pilihan. Antrean aktif tetap berjalan sampai kamu menekan **Putar mix** atau memutar salah satu lagu. **Simpan playlist** menyimpan salinan urutan yang terlihat di layar. Kamu bisa membuka kembali mix selama sesi ini.
+
+Kedua tab menyusun daftar di perangkat. Saat offline, hanya lagu dengan file lokal atau cache audio yang tersedia yang bisa dimasukkan.
 
 ## Musik Untukmu
 
@@ -440,7 +454,7 @@ Jika kamu ingin memeriksa perubahan sebelum menjalankan program, unduh arsip sou
 ## Katalog dan pemutaran
 
 - Home menampilkan katalog publik, filter suasana, riwayat lokal dan pilihan musik dari artis yang sering diputar atau disukai. Bagian terakhir hanya muncul jika koleksi lokal berisi lagu lain dari artis terkait.
-- Explore menyediakan New releases, Charts, dan Musik Untukmu. Region awal ID dapat diubah di Settings. Pencarian umum dan kategori Songs, Albums, Artists, Playlists dan Videos memakai endpoint metadata YouTube Music WEB_REMIX tanpa API key. Ini antarmuka internal yang dapat berubah. Hasil dan urutan dapat berbeda menurut wilayah, waktu, versi klien atau respons layanan.
+- Explore menyediakan New releases, Charts, Musik Untukmu, Recently Discovered, dan Artist Mix. Region awal ID dapat diubah di Settings. Pencarian umum dan kategori Songs, Albums, Artists, Playlists dan Videos memakai endpoint metadata YouTube Music WEB_REMIX tanpa API key. Ini antarmuka internal yang dapat berubah. Hasil dan urutan dapat berbeda menurut wilayah, waktu, versi klien atau respons layanan.
 - Klik kartu untuk membuka isi album, artis atau playlist. Kamu juga dapat menempel tautan HTTPS playlist, browse atau channel YouTube ke kolom pencarian. Ctrl+K memfokuskan kolom pencarian dan F5 memuat ulang.
 - Agadev mencocokkan judul dan artis dengan metadata koleksi atau nama file berformat `Artis - Judul`. Mode offline mematikan koneksi ke katalog.
 - Klik kiri untuk memutar lagu. Klik kanan untuk membuka **Play Next**, **Add to queue**, dan opsi lagu lainnya.

@@ -1,7 +1,7 @@
 use super::*;
 
 impl App {
-    fn daily_art(&mut self, ui: &mut Ui, ids: &[usize]) {
+    pub(super) fn mix_art(&mut self, ui: &mut Ui, ids: &[usize]) {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(84.), Sense::hover());
         if !ui.is_rect_visible(rect) {
             return;
@@ -45,7 +45,7 @@ impl App {
                 ui.set_min_width(ui.available_width());
                 ui.horizontal(|ui| {
                     if ui.available_width() >= 365. {
-                        self.daily_art(ui, &ids);
+                        self.mix_art(ui, &ids);
                         ui.add_space(3.);
                     }
                     ui.vertical(|ui| {
@@ -84,7 +84,7 @@ impl App {
                                 }
                             }
                             if expanded {
-                                self.save_daily_button(ui, &date, &ids);
+                                self.save_mix_button(ui, &format!("Daily Mix · {date}"), &ids);
                             }
                         });
                     });
@@ -96,9 +96,8 @@ impl App {
         expanded
     }
 
-    fn save_daily_button(&mut self, ui: &mut Ui, date: &str, ids: &[usize]) {
-        let base = format!("Daily Mix · {date}");
-        let mut name = base.clone();
+    pub(super) fn save_mix_button(&mut self, ui: &mut Ui, base: &str, ids: &[usize]) {
+        let mut name = base.to_owned();
         let mut suffix = 2;
         while let Some(existing) = self.library.playlists.iter().find(|p| p.name == name) {
             if existing.tracks == ids {
@@ -110,7 +109,7 @@ impl App {
         }
         if ui
             .button("Simpan playlist")
-            .on_hover_text("Simpan urutan hari ini di Playlists")
+            .on_hover_text("Simpan urutan lagu ini di Playlists")
             .clicked()
         {
             self.library.playlists.push(Playlist {

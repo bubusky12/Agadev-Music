@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "discovery_ui_tests.rs"]
+mod discovery_ui_tests;
+
 fn draw(
     app: &mut App,
     ctx: &egui::Context,

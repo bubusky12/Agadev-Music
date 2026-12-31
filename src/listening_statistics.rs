@@ -6,7 +6,7 @@ use time::Date;
 const DAYS: i32 = 30;
 
 impl Listening {
-    pub(super) fn record(&mut self, date: Date, id: usize, seconds: u64, play: bool) {
+    pub(crate) fn record(&mut self, date: Date, id: usize, seconds: u64, play: bool) {
         self.add(date.year(), date.month() as u8, id, seconds, play);
         let rows = self
             .0
