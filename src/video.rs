@@ -8,6 +8,8 @@ pub(super) struct State {
     slot: Option<(usize, String, egui::Rect)>,
     player: Option<Player>,
     failed: Option<usize>,
+    // Explicit choice for the current track. A new track always starts in Audio.
+    requested: Option<usize>,
     lookup: Option<(String, mpsc::Receiver<Option<bool>>)>,
 }
 
@@ -116,7 +118,8 @@ impl State {
 
 impl App {
     pub(super) fn video_candidate(&mut self, track: usize, ctx: &egui::Context) -> Option<String> {
-        if !cfg!(windows)
+        if self.video.requested != Some(track)
+            || !cfg!(windows)
             || self.library.offline
             || self.waiting.is_some()
             || self.reconnecting()
@@ -127,6 +130,13 @@ impl App {
                 .as_ref()
                 .is_some_and(|a| a.loaded() && !a.ended())
         {
+            return None;
+        }
+        self.video_source(track, ctx)
+    }
+
+    pub(super) fn video_source(&mut self, track: usize, ctx: &egui::Context) -> Option<String> {
+        if !cfg!(windows) || self.library.offline {
             return None;
         }
         let id = stream::id_ref(&self.library.tracks.get(track)?.path)?;
@@ -148,6 +158,41 @@ impl App {
         None
     }
 
+    pub(super) fn set_video_mode(&mut self, track: usize, enabled: bool) {
+        if self.current != Some(track) {
+            return;
+        }
+        if enabled {
+            self.video.failed = None;
+            self.video.requested = Some(track);
+        } else {
+            self.video.requested = None;
+            self.return_to_audio(false);
+        }
+    }
+
+    pub(super) fn video_mode_switch(&mut self, ui: &mut egui::Ui, track: usize) {
+        let selected = self.video.requested == Some(track);
+        ui.horizontal(|ui| {
+            if ui
+                .selectable_label(!selected, "Audio")
+                .on_hover_text("Putar audio dengan sampul lagu")
+                .clicked()
+            {
+                self.set_video_mode(track, false);
+                ui.ctx().request_repaint();
+            }
+            if ui
+                .selectable_label(selected, "Video")
+                .on_hover_text("Tampilkan video YouTube. Pemutaran mengikuti posisi lagu.")
+                .clicked()
+            {
+                self.set_video_mode(track, true);
+                ui.ctx().request_repaint();
+            }
+        });
+    }
+
     // Drop the WebView before restarting the native sink. Seeking an unloaded
     // range goes through the existing off-thread reconnect path.
     fn return_to_audio(&mut self, failed: bool) {
@@ -161,6 +206,7 @@ impl App {
             return;
         }
         if failed {
+            self.video.requested = None;
             self.diagnostics.record(
                 track,
                 head.map_or_else(|| self.position(), |(at, _)| at),
@@ -201,6 +247,7 @@ impl App {
             || self.mini
             || self.island.is_some()
             || self.library.offline
+            || self.video.requested != self.current
         {
             self.return_to_audio(false);
             self.video.failed = None;
@@ -285,6 +332,7 @@ impl App {
     ) {
         let Some((track, id, r)) = self.video.slot.take().filter(|(track, _, _)| {
             self.current == Some(*track)
+                && self.video.requested == Some(*track)
                 && self.page == Page::NowPlaying
                 && !self.mini
                 && self.island.is_none()
@@ -312,6 +360,7 @@ impl App {
                 }
                 Err(_) => {
                     self.video.failed = Some(track);
+                    self.video.requested = None;
                     self.status = "Pemutar video tidak dapat dibuka. Menggunakan audio.".into();
                 }
             }
@@ -400,6 +449,88 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn audio_default_and_explicit_mode_switch_keep_track_and_queue() {
+        let mut app = App::from_library(Library::default(), false, String::new());
+        app.current = Some(0);
+        app.queue = vec![0, 1];
+        assert!(app.video.requested.is_none());
+        let ctx = egui::Context::default();
+        let draw = |app: &mut App, events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| app.video_mode_switch(ui, 0));
+                },
+            )
+        };
+        let click = |app: &mut App, label: &str| {
+            let out = draw(app, vec![]);
+            let pos = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            for pressed in [true, false] {
+                draw(
+                    app,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            pressed,
+                            button: egui::PointerButton::Primary,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+        };
+        click(&mut app, "Video");
+        assert_eq!(app.video.requested, Some(0));
+        click(&mut app, "Audio");
+        assert_eq!(app.video.requested, None);
+        assert_eq!(app.current, Some(0));
+        assert_eq!(app.queue, [0, 1]);
+        app.set_video_mode(0, true);
+        app.video.reset();
+        assert_eq!(app.video.requested, None);
+        app.current = Some(1);
+        app.set_video_mode(0, true);
+        assert_eq!(app.video.requested, None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn audio_items_do_not_offer_video_and_known_video_does_not_autostart() {
+        let ctx = egui::Context::default();
+        let mut app = App::from_library(Library::default(), false, String::new());
+        for (id, video) in [("testvideo01", true), ("testaudio01", false)] {
+            app.library.tracks.push(Track {
+                path: stream::path_for(id).unwrap(),
+                title: id.into(),
+                artist: String::new(),
+                album: String::new(),
+                seconds: 30.,
+            });
+            app.library.video_kinds.insert(id.into(), video);
+        }
+        assert!(app.video_source(1, &ctx).is_none());
+        assert_eq!(app.video_source(0, &ctx).as_deref(), Some("testvideo01"));
+        assert!(app.video_candidate(0, &ctx).is_none());
+        assert!(app.video.player.is_none());
+        app.library.offline = true;
+        assert!(app.video_source(0, &ctx).is_none());
+    }
+
     #[test]
     fn video_classification_survives_reopening_library() {
         let mut app = App::from_library(Library::default(), false, String::new());
@@ -535,6 +666,9 @@ mod tests {
             )
             .unwrap();
         audio.seek(3.).unwrap();
+        assert!(app.video_candidate(0, &ctx).is_none());
+        assert_eq!(app.video_source(0, &ctx).as_deref(), Some(id));
+        app.set_video_mode(0, true);
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(480., 270.));
         let mut stage = 0;
         let deadline = Instant::now() + Duration::from_secs(18);
@@ -555,14 +689,14 @@ mod tests {
                 }
                 1 if (app.position() - 14.25).abs() < 0.01 && !app.playing() => {
                     check_cinema(&mut app, &ctx, &parent);
-                    app.page = Page::Home;
+                    app.set_video_mode(0, false);
                     stage = 2;
                 }
                 2 if !app.video.started() => {
                     assert!(!app.playing());
                     assert!((app.position() - 14.25).abs() < 0.15);
                     app.toggle_play();
-                    app.page = Page::NowPlaying;
+                    app.set_video_mode(0, true);
                     stage = 3;
                 }
                 3 if app.video.started() => {

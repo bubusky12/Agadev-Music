@@ -79,8 +79,21 @@ impl App {
         }
         // Keep long lines readable even on ultrawide displays.
         area = Rect::from_center_size(area.center(), area.size().min(vec2(1700., 1000.)));
+        let has_video = self.video_source(id, ui.ctx()).is_some();
+        let selector_top = area.top();
+        if has_video {
+            area.min.y += 38.;
+            let controls = Rect::from_min_size(
+                pos2(area.left() + 2., selector_top),
+                vec2(area.width() * 0.44, 32.),
+            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(controls), |ui| {
+                self.video_mode_switch(ui, id);
+            });
+        }
         let video = self.video_candidate(id, ui.ctx());
-        let Stage { media, lyrics } = stage(area, video.is_some());
+        let Stage { media, mut lyrics } = stage(area, video.is_some());
+        lyrics.min.y = selector_top;
         self.v2_media(ui, id, media, video);
 
         let p = ui.painter();

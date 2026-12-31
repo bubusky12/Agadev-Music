@@ -2095,19 +2095,24 @@ impl App {
             ui.label("Play a song from Home, Search or your library to begin.");
             return;
         };
-        let video = self.video_candidate(id, ui.ctx());
+        let has_video = self.video_source(id, ui.ctx()).is_some();
         let Some(track) = self.library.tracks.get(id) else {
             return;
         };
         let title = track.title.clone();
         let artist = track.artist.clone();
-        let album = if video.is_some() {
+        let album = if has_video {
             "YouTube".to_owned()
         } else {
             track.album.clone()
         };
         ui.columns(2, |cols| {
             let left = &mut cols[0];
+            if has_video {
+                self.video_mode_switch(left, id);
+                left.add_space(8.);
+            }
+            let video = self.video_candidate(id, left.ctx());
             let width = left.available_width().min(900.);
             let slot = video.filter(|_| width >= 356.).map(|video| {
                 let (r, _) =

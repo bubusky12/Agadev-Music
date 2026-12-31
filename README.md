@@ -1,4 +1,4 @@
-# Agadev Music v0.27.1
+# Agadev Music v0.28.0
 
 [Paket portabel Windows x64](https://github.com/bubusky12/Agadev-Music/releases) tersedia di GitHub Releases.
 
@@ -26,6 +26,12 @@ Pilih **Settings > Tampilan aplikasi > Liquid Glass V2** untuk memakai tema ini.
 </details>
 
 Gambar berasal dari pratinjau UI aplikasi. Nama lagu, sampul, lirik, playlist, dan angka statistik memakai data contoh.
+
+## Audio dan Video di Now Playing
+
+Video YouTube mulai dalam mode **Audio**, memakai sampul dan pemutar audio. Di Now Playing, pilih **Video** di atas area media untuk menonton. Pilih **Audio** untuk kembali ke sampul. Pergantian mengikuti posisi dan status jeda lagu. Setiap lagu baru kembali ke mode Audio.
+
+Pilihan ini tersedia untuk item yang teridentifikasi sebagai video YouTube. Lagu audio YouTube Music dan file lokal tetap memakai sampul. Cinema Mode tersedia setelah pemutar video aktif. Jika video gagal dimuat, aplikasi kembali ke audio.
 
 ## Monitor RAM
 
