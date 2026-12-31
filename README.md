@@ -1,4 +1,4 @@
-# Agadev Music v0.28.0
+# Agadev Music v0.29.0
 
 [Paket portabel Windows x64](https://github.com/bubusky12/Agadev-Music/releases) tersedia di GitHub Releases.
 
@@ -26,6 +26,12 @@ Pilih **Settings > Tampilan aplikasi > Liquid Glass V2** untuk memakai tema ini.
 </details>
 
 Gambar berasal dari pratinjau UI aplikasi. Nama lagu, sampul, lirik, playlist, dan angka statistik memakai data contoh.
+
+## Riwayat pencarian
+
+Klik kolom pencarian yang kosong untuk melihat 20 pencarian terakhir di perangkat ini. Klik salah satu kata kunci atau pilih dengan panah atas/bawah dan Enter untuk mencari lagi. Ketik untuk membuka saran seperti biasa. Gunakan tombol × pada baris untuk menghapus satu entri atau **Hapus semua** untuk mengosongkan daftar. Tombol × di kolom pencarian mengosongkan teks.
+
+Aplikasi menyimpan kata kunci yang dikirim lewat Enter, tombol cari, atau pilihan frasa. Membuka daftar riwayat bekerja secara lokal. Riwayat putar tersimpan terpisah.
 
 ## Audio dan Video di Now Playing
 

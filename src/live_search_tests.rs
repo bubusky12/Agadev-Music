@@ -287,3 +287,114 @@ fn direct_play_uses_selected_song_and_keeps_manual_priority() {
     assert_eq!(&*a.results, &[song(7), song(8)]);
     a.audio.as_mut().unwrap().stop();
 }
+
+#[test]
+fn submitted_searches_are_bounded_local_and_separate_from_listening_history() {
+    let ctx = egui::Context::default();
+    let mut a = app();
+    a.library.history = vec![2];
+    for i in 0..25 {
+        a.submit_query(&ctx, format!("Test {i}"));
+    }
+    a.submit_query(&ctx, "  TEST 8  ".into());
+    for skipped in [
+        "  ",
+        "https://youtu.be/abcdefghijk",
+        "youtube.com/watch?v=abc",
+        r"C:\songs\track.wav",
+        "/tmp/song",
+    ] {
+        a.submit_query(&ctx, skipped.into());
+    }
+    assert_eq!(a.library.search_history.len(), HISTORY_LIMIT);
+    assert_eq!(a.library.search_history[0], "TEST 8");
+    assert_eq!(a.library.search_history[1], "Test 24");
+    assert!(!a.library.search_history.iter().any(|q| q == "Test 8"));
+    let loaded: Library = serde_json::from_slice(&serde_json::to_vec(&a.library).unwrap()).unwrap();
+    assert_eq!(loaded.search_history, a.library.search_history);
+    assert_eq!(loaded.history, [2]);
+    let old: Library = serde_json::from_str(r#"{"history":[2]}"#).unwrap();
+    assert!(old.search_history.is_empty());
+}
+
+fn open_history(a: &mut App, ctx: &egui::Context) -> Labels {
+    a.library.search_history = vec!["Malam".into(), "Pagi".into()];
+    a.focus_search = true;
+    draw(a, ctx, vec![]);
+    draw(a, ctx, vec![]);
+    draw(a, ctx, vec![])
+}
+
+#[test]
+fn history_can_be_searched_again_with_mouse_or_keyboard_and_stays_local_until_submit() {
+    for keyboard in [true, false] {
+        let mut a = app();
+        let ctx = egui::Context::default();
+        a.library.offline = false;
+        let labels = open_history(&mut a, &ctx);
+        assert!(
+            labels.contains_key("Malam") && labels.contains_key("Pagi"),
+            "{labels:?}"
+        );
+        assert!(matches!(
+            a.search.panel.as_ref().unwrap().stage,
+            Stage::Done
+        ));
+        assert!(a.search.workers.is_empty() && a.pending.is_none());
+        a.library.offline = true;
+        draw(&mut a, &ctx, vec![]);
+        let labels = draw(&mut a, &ctx, vec![]);
+        if keyboard {
+            draw(&mut a, &ctx, vec![key(K::ArrowUp)]);
+            draw(&mut a, &ctx, vec![key(K::Enter)]);
+        } else {
+            click(&mut a, &ctx, labels["Pagi"], PointerButton::Primary);
+        }
+        assert_eq!(a.filter, "Pagi");
+        assert_eq!(a.library.search_history, ["Pagi", "Malam"]);
+        assert!(a.search.panel.is_none());
+    }
+}
+
+#[test]
+fn deleting_one_or_all_searches_does_not_submit_or_erase_playback_history() {
+    let mut a = app();
+    a.library.history = vec![1];
+    let ctx = egui::Context::default();
+    let labels = open_history(&mut a, &ctx);
+    let pos = pos2(labels["×"].x, labels["Malam"].y);
+    click(&mut a, &ctx, pos, PointerButton::Primary);
+    assert_eq!(a.library.search_history, ["Pagi"]);
+    draw(&mut a, &ctx, vec![]);
+    let labels = draw(&mut a, &ctx, vec![]);
+    click(&mut a, &ctx, labels["Hapus semua"], PointerButton::Primary);
+    draw(&mut a, &ctx, vec![]);
+    assert!(a.library.search_history.is_empty() && a.search.panel.is_none());
+    assert!(a.query.is_empty() && a.page == Page::Home && a.queue.is_empty());
+    assert_eq!(a.library.history, [1]);
+}
+
+#[test]
+fn editing_replaces_recent_queries_with_autocomplete_without_recording_partial_text() {
+    let ctx = egui::Context::default();
+    let mut a = app();
+    open_history(&mut a, &ctx);
+    draw(&mut a, &ctx, vec![Event::Text("indah".into())]);
+    let labels = draw(&mut a, &ctx, vec![]);
+    assert!(labels.contains_key("Indahnya Pagi") && !labels.contains_key("Riwayat pencarian"));
+    assert_eq!(a.library.search_history, ["Malam", "Pagi"]);
+    let field = ctx
+        .read_response(egui::Id::new("catalog_search_input"))
+        .unwrap();
+    click(
+        &mut a,
+        &ctx,
+        field.rect.right_center() + vec2(18., 0.),
+        PointerButton::Primary,
+    );
+    draw(&mut a, &ctx, vec![]);
+    assert!(draw(&mut a, &ctx, vec![]).contains_key("Riwayat pencarian"));
+    draw(&mut a, &ctx, vec![key(K::Escape)]);
+    draw(&mut a, &ctx, vec![]);
+    assert!(a.search.panel.is_none());
+}

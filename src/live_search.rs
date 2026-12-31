@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 const DEBOUNCE: Duration = Duration::from_millis(280);
 const LIMIT: usize = 6;
+const HISTORY_LIMIT: usize = 20;
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -63,6 +64,27 @@ fn previewable(q: &str) -> bool {
 
 impl Panel {
     fn new(app: &App, query: &str) -> Self {
+        if query.is_empty() {
+            // History is local. An empty field must never start autocomplete.
+            return Self {
+                query: String::new(),
+                region: app.library.region.clone(),
+                offline: app.library.offline,
+                stage: Stage::Done,
+                active: Arc::new(()),
+                rows: app
+                    .library
+                    .search_history
+                    .iter()
+                    .take(HISTORY_LIMIT)
+                    .cloned()
+                    .map(Row::Phrase)
+                    .collect(),
+                selected: None,
+                menu: false,
+                reset_scroll: true,
+            };
+        }
         let mut matches = app.library_index.matcher(&app.library.tracks, query);
         let offline = app.library.offline;
         let mut rows = vec![Row::Phrase(query.to_owned())];
@@ -233,6 +255,9 @@ impl Panel {
 
     fn navigate(&mut self, ctx: &egui::Context) -> bool {
         let n = self.rows.len();
+        if n == 0 {
+            return false;
+        }
         ctx.input_mut(|i| {
             if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
                 self.selected = Some(self.selected.map_or(0, |s| (s + 1) % n));
@@ -257,8 +282,17 @@ fn corners(top: u8, bottom: u8) -> egui::CornerRadius {
 
 impl App {
     fn submit_query(&mut self, ctx: &egui::Context, q: String) {
+        let q: String = q.trim().chars().take(200).collect();
         if q.is_empty() {
             return;
+        }
+        if previewable(&q) && self.library.search_history.first() != Some(&q) {
+            let key = q.to_lowercase();
+            let history = &mut self.library.search_history;
+            history.retain(|previous| previous.to_lowercase() != key);
+            history.insert(0, q.clone());
+            history.truncate(HISTORY_LIMIT);
+            self.request_library_save();
         }
         self.query = q.clone();
         if self.library.offline {
@@ -378,13 +412,25 @@ impl App {
             self.query.clear();
             self.search.close();
             edit.request_focus();
-            return;
         }
         if request_focus || (submit && self.query.trim().is_empty()) {
             edit.request_focus();
         }
         let q = self.query.trim();
         let enter = edit.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        if enter && q.is_empty() {
+            if let Some(row) = self
+                .search
+                .panel
+                .as_ref()
+                .filter(|panel| panel.query.is_empty())
+                .and_then(|panel| panel.selected.map(|index| panel.rows[index].clone()))
+            {
+                self.search.close();
+                self.choose_preview(&ctx, row);
+                return;
+            }
+        }
         if (submit || enter) && !q.is_empty() {
             let selected = self
                 .search
@@ -398,7 +444,8 @@ impl App {
             self.choose_preview(&ctx, row);
             return;
         }
-        if !previewable(q)
+        if (q.is_empty() && self.library.search_history.is_empty())
+            || (!q.is_empty() && !previewable(q))
             || ctx.input(|i| {
                 !i.focused || i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Tab)
             })
@@ -412,7 +459,9 @@ impl App {
         }) {
             self.search.close();
         }
-        if self.search.panel.is_none() && (edit.has_focus() || request_focus || edit.clicked()) {
+        if self.search.panel.is_none()
+            && (edit.has_focus() || request_focus || edit.clicked() || clear)
+        {
             self.search.panel = Some(Panel::new(self, &q));
             ctx.request_repaint();
         }
@@ -434,6 +483,9 @@ impl App {
             .corner_radius(corners(0, 10))
             .inner_margin(Margin::symmetric(5, 5));
         let mut action = None;
+        let mut remove = None;
+        let mut clear_history = false;
+        let history = panel.query.is_empty();
         let was_menu = panel.menu;
         panel.menu = false;
         let overlay = egui::Area::new(field.with("preview"))
@@ -450,8 +502,23 @@ impl App {
                     ui.set_width(field_rect.width() - frame.total_margin().sum().x);
                     ui.set_max_height(height);
                     ui.spacing_mut().item_spacing.y = 0.;
+                    if history {
+                        ui.horizontal(|ui| {
+                            ui.add_space(8.);
+                            let title = if ui.available_width() < 235. {
+                                "Riwayat"
+                            } else {
+                                "Riwayat pencarian"
+                            };
+                            ui.label(RichText::new(title).strong().size(14.));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                clear_history = ui.small_button("Hapus semua").clicked();
+                            });
+                        });
+                        ui.add_space(5.);
+                    }
                     let mut scroll = ScrollArea::vertical()
-                        .max_height(height)
+                        .max_height(ui.available_height().min(height))
                         .auto_shrink([false, true]);
                     if std::mem::take(&mut panel.reset_scroll) {
                         scroll = scroll.vertical_scroll_offset(0.);
@@ -459,7 +526,26 @@ impl App {
                     scroll.show(ui, |ui| {
                         for (index, row) in panel.rows.iter().enumerate() {
                             let selected = panel.selected == Some(index);
-                            let response = self.preview_row(ui, row, selected);
+                            let response = if history {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 0.;
+                                    let width = (ui.available_width() - 36.).max(1.);
+                                    let response = self.preview_row(ui, row, selected, width, true);
+                                    let delete = ui
+                                        .add_sized(
+                                            vec2(36., 41.),
+                                            egui::Button::new("×").frame(false),
+                                        )
+                                        .on_hover_text("Hapus dari riwayat");
+                                    if delete.clicked() {
+                                        remove = Some(index);
+                                    }
+                                    response
+                                })
+                                .inner
+                            } else {
+                                self.preview_row(ui, row, selected, ui.available_width(), false)
+                            };
                             if moved && selected {
                                 response.scroll_to_me(None);
                             }
@@ -483,6 +569,17 @@ impl App {
                     });
                 })
             });
+        if clear_history || remove.is_some() {
+            if let Some(index) = remove {
+                self.library.search_history.remove(index);
+            } else {
+                self.library.search_history.clear();
+            }
+            self.request_library_save();
+            edit.request_focus();
+            ctx.request_repaint();
+            return;
+        }
         if let Some(row) = action {
             edit.surrender_focus();
             self.choose_preview(&ctx, row);
@@ -503,10 +600,16 @@ impl App {
         }
     }
 
-    fn preview_row(&mut self, ui: &mut Ui, row: &Row, selected: bool) -> egui::Response {
+    fn preview_row(
+        &mut self,
+        ui: &mut Ui,
+        row: &Row,
+        selected: bool,
+        width: f32,
+        history: bool,
+    ) -> egui::Response {
         let phrase = matches!(row, Row::Phrase(_));
-        let (slot, r) =
-            ui.allocate_space(vec2(ui.available_width(), if phrase { 41. } else { 53. }));
+        let (slot, r) = ui.allocate_space(vec2(width, if phrase { 41. } else { 53. }));
         let response = ui
             .interact(r, slot, Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -529,7 +632,12 @@ impl App {
         let info = Rect::from_min_max(r.min + vec2(53., 5.), r.max - vec2(10., 0.));
         match row {
             Row::Phrase(q) => {
-                icon(ui, thumb.translate(vec2(-4., 0.)), "Search", weak);
+                icon(
+                    ui,
+                    thumb.translate(vec2(-4., 0.)),
+                    if history { "History" } else { "Search" },
+                    weak,
+                );
                 let rect = Rect::from_min_max(r.min + vec2(49., 11.), r.max - vec2(8., 0.));
                 line(ui, rect, q, 15., text);
             }

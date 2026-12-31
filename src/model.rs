@@ -159,6 +159,7 @@ pub struct Library {
     pub mini_player: crate::interface::mini_player::Options,
     pub romanized: crate::romanized::Options,
     pub history: Vec<usize>,
+    pub search_history: Vec<String>,
     /// Shuffle policy. The transport's on/off state lives in Session.
     pub smart_shuffle: bool,
     pub smart_autoplay: bool,
@@ -225,6 +226,7 @@ impl Default for Library {
             mini_player: Default::default(),
             romanized: Default::default(),
             history: vec![],
+            search_history: Vec::new(),
             smart_shuffle: true,
             smart_autoplay: true,
             volume: 0.75,
