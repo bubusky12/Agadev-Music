@@ -19,6 +19,7 @@ mod for_you;
 mod for_you_rank;
 mod gapless;
 mod home;
+mod home_layout;
 mod interface;
 mod island;
 mod island_theme;
@@ -189,6 +190,7 @@ struct App {
     local_index: link::LocalIndex,
     library_index: library_index::Index,
     home_rows: Option<interface::HomeRows>,
+    home_custom: interface::home_custom::State,
     for_you: Option<for_you::Mix>,
     discovery: interface::discovery::State,
     list_cache: interface::ListCache,
@@ -305,6 +307,7 @@ impl App {
             local_index: Default::default(),
             library_index: Default::default(),
             home_rows: None,
+            home_custom: Default::default(),
             for_you: None,
             discovery: Default::default(),
             list_cache: Default::default(),
@@ -747,6 +750,17 @@ impl App {
         }
         self.clear_catalog();
         self.route = Some(req.clone());
+        if req == Request::Home
+            && !self
+                .library
+                .home_layout
+                .visible(home_layout::Section::Online)
+        {
+            if self.saving || self.status == OFFLINE_STATUS {
+                self.status.clear();
+            }
+            return;
+        }
         if matches!(
             req,
             Request::ForYou | Request::RecentlyDiscovered | Request::ArtistMix
@@ -987,7 +1001,9 @@ impl App {
             if !files.is_empty() {
                 self.import(files)
             }
-            self.handle_keybinds(ctx);
+            if !self.home_custom.editing() {
+                self.handle_keybinds(ctx);
+            }
         }
         let low_memory = self
             .island

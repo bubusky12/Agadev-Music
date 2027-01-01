@@ -6,6 +6,8 @@ use egui::{pos2, vec2, Button, Rect, ScrollArea, TextEdit, Ui};
 mod daily_card;
 #[path = "discovery.rs"]
 pub(super) mod discovery;
+#[path = "home_custom.rs"]
+pub(super) mod home_custom;
 #[path = "liquid.rs"]
 pub(super) mod liquid;
 #[path = "liquid_v2.rs"]
@@ -31,6 +33,7 @@ pub(super) struct HomeRows {
     count: usize,
     mix: Vec<usize>,
     local: Vec<usize>,
+    favorites: std::sync::Arc<[usize]>,
 }
 
 #[derive(Clone, Copy)]
@@ -123,6 +126,12 @@ pub(super) fn icon(ui: &Ui, r: Rect, what: &str, color: Color32) {
                 (-8., 7.),
                 (-8., -1.),
             ]);
+        }
+        "Atur Home" => {
+            for (x, y) in [(-3., -5.), (4., 0.), (-1., 5.)] {
+                path(&[(-7., y), (7., y)]);
+                p.circle_filled(q(x, y), 2.1, color);
+            }
         }
         "Explore" => {
             p.circle_stroke(c, 8., pen);
@@ -521,6 +530,24 @@ impl App {
                 },
                 fg,
             );
+        }
+        if p == Page::Home && !self.library.compact {
+            let area = Rect::from_center_size(r.right_center() - vec2(19., 0.), vec2(34., height));
+            let edit = ui.interact(area, response.id.with("arrange"), Sense::click());
+            let color = if edit.hovered() {
+                self.desktop_accent()
+            } else {
+                fg.gamma_multiply(0.77)
+            };
+            icon(ui, area, "Atur Home", color);
+            if edit
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Atur Home")
+                .clicked()
+            {
+                self.edit_home();
+                return;
+            }
         }
         if response.on_hover_text(title).clicked() {
             match p {
@@ -1314,6 +1341,9 @@ impl App {
     }
     fn strips(&mut self, ui: &mut Ui, items: &std::sync::Arc<[Item]>, public: bool) {
         let groups = self.list_cache.shelves(items);
+        self.draw_shelves(ui, items, public, &groups);
+    }
+    fn draw_shelves(&mut self, ui: &mut Ui, items: &[Item], public: bool, groups: &[Vec<usize>]) {
         for (i, rows) in groups.iter().enumerate() {
             let first = &items[rows[0]];
             let title = virtual_lists::shelf_name(first);
@@ -1518,10 +1548,28 @@ impl App {
             let visible = self.visible_tracks();
             let mut mix = self.library.suggestions();
             mix.retain(|id| visible.binary_search(id).is_ok());
+            let mut favorites = Vec::new();
+            if self
+                .library
+                .home_layout
+                .visible(home_layout::Section::Favorites)
+            {
+                let mut playable = for_you_rank::distinct_playable(&self.library);
+                favorites.extend(
+                    self.library
+                        .favorites
+                        .iter()
+                        .rev()
+                        .copied()
+                        .filter(|&id| playable(id))
+                        .take(12),
+                );
+            }
             self.home_rows = Some(HomeRows {
                 count,
                 mix,
                 local: visible.iter().take(20).copied().collect(),
+                favorites: favorites.into(),
             });
         }
         self.home_rows.as_ref().unwrap()
@@ -1532,77 +1580,7 @@ impl App {
         let route = self.route.clone();
         let rows = self.results.clone();
         match self.page {
-            Page::Home => {
-                ui.horizontal_wrapped(|ui| {
-                    if self.liquid_v2() {
-                        ui.spacing_mut().item_spacing.x =
-                            ((ui.available_width() - 730.) / 8.).clamp(8., 22.);
-                    } else if self.liquid() {
-                        ui.spacing_mut().item_spacing.x =
-                            ((ui.available_width() - 480.) / 8.).clamp(18., 56.);
-                        ui.spacing_mut().button_padding.x = 6.;
-                    }
-                    for tag in [
-                        "Relax",
-                        "Energize",
-                        "Workout",
-                        "Focus",
-                        "Commute",
-                        "Feel good",
-                        "Romance",
-                        "Sleep",
-                        "Party",
-                    ] {
-                        let clicked = if self.liquid_v2() {
-                            liquid_v2::filter(ui, tag, &self.library.glass_theme)
-                        } else {
-                            ui.add(Button::new(tag).frame(!self.liquid())).clicked()
-                        };
-                        if clicked {
-                            self.query = tag.to_string();
-                            self.go(
-                                &ctx,
-                                Request::Search(format!("{tag} music"), Some(Kind::Playlist)),
-                            )
-                        }
-                    }
-                });
-                if !self.library.history.is_empty() {
-                    ui.add_space(8.);
-                    ui.heading("Listen again");
-                    let ids = self.library.history.iter().take(4).copied().collect();
-                    self.track_rows(ui, ids, None);
-                }
-                let mix = self.home_rows().mix.clone();
-                if self.liquid_v2() && !mix.is_empty() {
-                    ui.add_space(12.);
-                    ui.heading("More from your artists");
-                    ui.add_space(4.);
-                    self.album_shelf(ui, &mix);
-                } else if self.liquid() {
-                    self.personal_shelf(ui, "More from your artists", &mix, false);
-                } else if !mix.is_empty() {
-                    ui.heading("More from your artists");
-                    self.track_rows(ui, mix, None);
-                }
-                if self.library.offline
-                    || (!self.status.is_empty() && rows.is_empty() && self.pending.is_none())
-                {
-                    ui.heading("Local library");
-                    let local = self.home_rows().local.clone();
-                    if local.is_empty() {
-                        if ui.button("Import local audio").clicked() {
-                            self.pick_files()
-                        }
-                    } else {
-                        self.track_rows(ui, local, None);
-                    }
-                    if !self.library.offline && ui.button("Retry YouTube Music").clicked() {
-                        self.refresh_catalog(&ctx, Request::Home)
-                    }
-                    return;
-                }
-            }
+            Page::Home => return self.home_page(ui, &rows),
             Page::Explore => {
                 ui.horizontal_wrapped(|ui| {
                     for req in [
@@ -2251,9 +2229,16 @@ impl App {
             lyric_view::glow(&painter, center, radius, color.gamma_multiply(0.8), 52);
         }
     }
-    fn settings(&mut self, ui: &mut Ui, ctx: &egui::Context) {
-        ui.heading("Settings");
+    fn settings_heading(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Settings");
+            if ui.button("Home Customization").clicked() {
+                self.edit_home();
+            }
+        });
         ui.add_space(8.);
+    }
+    fn settings(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         self.interface_selector(ui);
         if self.liquid_v2()
             && ui
@@ -2683,7 +2668,13 @@ impl App {
                     self.now_playing_v2(ui);
                     return;
                 }
+                // Settings can reopen at its previous scroll position. Keep
+                // the Home editor reachable even far down that page.
+                if self.page == Page::Settings {
+                    self.settings_heading(ui);
+                }
                 ScrollArea::vertical()
+                    .enable_scrolling(!self.home_custom.editing())
                     .id_salt((
                         "page",
                         std::mem::discriminant(&self.page),
@@ -2714,6 +2705,7 @@ impl App {
                     });
             });
         self.folder_dialog(ctx);
+        self.home_dialog(ctx);
         if !self.mini && self.island.is_none() && self.cinema.is_none() {
             window_controls::window_edges(ctx);
         }

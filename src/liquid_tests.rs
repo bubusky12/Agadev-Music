@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "discovery_ui_tests.rs"]
 mod discovery_ui_tests;
+#[path = "home_custom_tests.rs"]
+mod home_custom_tests;
 
 fn draw(
     app: &mut App,

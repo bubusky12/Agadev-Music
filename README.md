@@ -1,8 +1,21 @@
-# Agadev Music v0.32.0
+# Agadev Music v0.33.0
 
 [Paket portabel Windows x64](https://github.com/bubusky12/Agadev-Music/releases) tersedia di GitHub Releases.
 
 Di Agadev Music, buka **Settings** dan klik **Periksa update**. Repo privat memerlukan akun GitHub dengan akses baca yang sudah masuk melalui Git Credential Manager.
+
+## Home Customization
+
+Buka **Settings → Home Customization** atau klik ikon pengaturan di sebelah kanan **Home** saat sidebar terbuka.
+
+- Di **Bagian Home**, centang bagian yang ingin ditampilkan. Seret pegangan di kiri atau klik panah naik dan turun untuk mengubah urutan. Susunan ini berlaku di Default, Liquid Glass V1, dan Liquid Glass V2.
+- **Favorites** dan **Recently Discovered** bisa ditambahkan ke Home. Masing-masing menampilkan hingga 12 lagu yang tersedia. Keduanya tersembunyi secara bawaan agar susunan lama tetap sama.
+- **Local library** biasanya muncul saat offline atau ketika rekomendasi gagal dimuat. Centang **Tampilkan Local library juga saat online** untuk selalu melihat koleksi di Home.
+- Di **Kategori YouTube**, atur urutan dan tampilan kategori yang pernah dimuat di Home. Buka Home saat online terlebih dahulu jika daftar masih kosong. Agadev mencocokkan kategori berdasarkan judul. Judul baru muncul di akhir daftar setelah kamu menyesuaikan kategori. Menonaktifkan bagian **YouTube Music** menghentikan permintaan baru untuk rekomendasi Home.
+
+Klik **Simpan** untuk menerapkan perubahan atau **Batal** untuk membuangnya. **Reset** lalu **Simpan** mengembalikan susunan kedua tab ke bawaan. Jika semua bagian disembunyikan, tombol **Atur Home** tetap tersedia di halaman Home.
+
+Pengaturan disimpan di perangkat. Mengubah susunan tidak menghapus lagu, riwayat, atau playlist dan tidak mengubah antrean yang sedang diputar. Saat memulai antrean baru dari kategori YouTube di Home, kategori yang disembunyikan dilewati.
 
 ## Accent Editor di Liquid Glass V2
 

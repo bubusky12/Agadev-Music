@@ -86,6 +86,20 @@ impl App {
     /// Look up only the streams on this page. Local links and matching files still win.
     /// Reuse queue IDs for requests carried over from the previous list.
     pub(super) fn catalog_order(&mut self, item: &Item, selected: usize) -> (Vec<usize>, usize) {
+        // A new queue from a customized Home follows the visible shelves.
+        // Other pages and already playing queues retain their original order.
+        let ordered =
+            if self.route == Some(Request::Home) && !self.library.home_layout.shelves.is_empty() {
+                let rows = self.results.clone();
+                Some(self.home_groups(&rows))
+            } else {
+                None
+            };
+        let rows = &self.results;
+        let entries: Box<dyn Iterator<Item = &Item>> = match &ordered {
+            Some(groups) => Box::new(groups.iter().flatten().map(|&i| &rows[i])),
+            None => Box::new(rows.iter()),
+        };
         // Bound the temporary index by this page even for a large old library.
         let mut known: HashMap<&str, Option<usize>> = HashMap::new();
         if !self.library.offline && stream::cache_dir().is_some() {
@@ -107,7 +121,7 @@ impl App {
         let mut ids = Vec::new();
         let mut seen = HashSet::new();
         let mut online = Vec::new();
-        for row in self.results.iter() {
+        for row in entries {
             let id = if row.id == item.id {
                 selected
             } else if let Some(local) = self.local_match(row) {

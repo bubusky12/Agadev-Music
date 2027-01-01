@@ -146,6 +146,7 @@ struct ListOrder {
 pub(crate) struct ListCache {
     source: Option<Weak<[Item]>>,
     shelves: Option<Arc<[Vec<usize>]>>,
+    pub(super) home_shelves: Option<Arc<[Vec<usize>]>>,
     counts: Option<Counts>,
     preview: Option<(String, usize, Vec<usize>)>,
     library: Option<LibraryGroups>,
@@ -178,6 +179,7 @@ impl ListCache {
         {
             self.source = None;
             self.shelves = None;
+            self.home_shelves = None;
             self.counts = None;
         }
     }

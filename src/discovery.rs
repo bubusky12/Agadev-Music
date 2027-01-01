@@ -28,7 +28,7 @@ impl State {
         self.recent = None;
     }
 
-    fn discoveries(&mut self, lib: &Library, ctx: &egui::Context) -> Arc<[usize]> {
+    pub(super) fn discoveries(&mut self, lib: &Library, ctx: &egui::Context) -> Arc<[usize]> {
         let now = Instant::now();
         if self.recent.as_ref().is_none_or(|view| now >= view.check_at) {
             let local = wrapped::local_date();

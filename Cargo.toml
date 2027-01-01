@@ -1,6 +1,6 @@
 [package]
 name = "agadev-music"
-version = "0.32.0"
+version = "0.33.0"
 edition = "2021"
 description = "Independent native Rust desktop music library and catalog"
 license = "MIT"
